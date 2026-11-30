@@ -1691,7 +1691,7 @@
   }
   function shipped(s) { return slipLines(s)["🚚"] || null; }   // 🚚 出庫済み（確定した 人・時刻）
   // 出庫お知らせ — 15:30 = 印刷から 2時間 以上（13:30 まで・前の日）、16:15 = 全部。今日だけ。
-  var alertDone = "";
+  var alertDone = "", lateTry = 0;
   function lateSlips() {
     var now = new Date(), hm = now.getHours() * 100 + now.getMinutes(), ph = hm >= 1615 ? "1615" : hm >= 1530 ? "1530" : "";
     if (!ph || pk.date !== dayStr(now) || !pk.slips) return { ph: "", list: [] };
@@ -1704,6 +1704,9 @@
   }
   function alertHtml() {
     var a = lateSlips(); if (!a.list.length) return "";
+    // 古い 控えで 知らせない — ✓・🚚 か 伝票の 一覧が 1分 以上 前なら 先に 読み直す（ほかの スマホの 🚚・取消も 入る・2026-11-20）
+    var now = Date.now();
+    if (now - Math.min(pk.picksAt || 0, pk.slipsAt || 0) > 60000 && now - lateTry > 60000) { lateTry = now; setTimeout(function () { refreshPicks(); softSlips(); }, 0); return ""; }
     if (alertDone !== pk.date + a.ph) { alertDone = pk.date + a.ph; beep(false); setTimeout(function () { beep(false); }, 700); }
     return '<div class="pk-alert">⚠ 出庫お知らせ（' + (a.ph === "1615" ? "16:15 — 締めの 前" : "15:30 — 2時間 以上 前") + "）まだ 出庫済みで ない 伝票 " + a.list.length + " 件" +
       "<span>" + a.list.map(function (x) { var n = slipCount(x); return esc((x.time || "—") + " " + x.client + ([x.hikitori ? "引取先 " + x.hikitori : "", x.tantou ? "担当 " + x.tantou : ""].filter(Boolean).map(function (v) { return " · " + v; }).join("")) + "（" + (n === x.lines.length ? "積み込み待ち" : n ? "ピッキング中 " + n + "/" + x.lines.length : "まだ") + "）"); }).join("<br>") + "</span></div>";
@@ -1733,8 +1736,8 @@
         return s;
       }).filter(function (s) { return s.lines.length; })
         .sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : Number(a.c) - Number(b.c); });
-      if (freshPicks(date, v)) { pk.server = j.picks || {}; pk.serverDate = date; palFromServer(date, j.pals); }
-      pk.loadedDate = date;
+      if (freshPicks(date, v)) { pk.server = j.picks || {}; pk.serverDate = date; palFromServer(date, j.pals); pk.picksAt = Date.now(); }
+      pk.loadedDate = date; pk.slipsAt = Date.now(); pk.wait = null;   // 待って いた 一覧は もう 要らない（2026-11-20）
       if (j.nt !== undefined) { nt.topic = j.nt || ""; ntSync(); }   // 画面の 中の お知らせ（147）
       if (pk.open && !slipByKey(pk.open)) pk.open = "";
     }).catch(function (e) { if (my === pk.seq && !e.auth) pk.err = e.message || String(e); })
@@ -1745,35 +1748,54 @@
     var date = pk.date, v = pk.ver;
     apiGet({ api: "picks", date: date }).then(function (j) {
       if (date !== pk.date || !freshPicks(date, v)) return;
-      pk.server = j.picks || {}; pk.serverDate = date; palFromServer(date, j.pals); renderPick();
+      pk.server = j.picks || {}; pk.serverDate = date; palFromServer(date, j.pals); pk.picksAt = Date.now(); renderPick();
     }).catch(function () {});
   }
   // 伝票の 一覧を 静かに 読み直す（戻った 時・↻・スキャンの 時だけ。20秒ごとの 読み直しは 電池のため やめた）— PC で 出庫（伝票）が できた 時に 出る。変わった 時だけ 描き直す
   function slipSig(list) {
     return list.map(function (s) { return s.key + "#" + s.lines.map(function (l) { return l.id + ":" + l.qty; }).join(","); }).join("|");
   }
-  function softSlips() {
-    if (mode !== "shukko" || document.hidden || pk.open || pk.loading || pk.sending || pickQ.length) return;
+  // fromNt = ntfy の 知らせから。本当に 新しい（まだ 出庫済みで ない）伝票が ある 時だけ 🔔 と 音（2026-11-20）
+  function softSlips(fromNt) {
+    if (mode !== "shukko" || document.hidden || pk.loading) return;
     var date = pk.date;
     apiGet({ api: "shukko", date: date }).then(function (j) {
-      if (date !== pk.date || mode !== "shukko" || pk.open || pk.loading || pk.sending || pickQ.length) return;
+      if (date !== pk.date || mode !== "shukko" || pk.loading) return;
+      pk.slipsAt = Date.now();
+      if (j.nt !== undefined && (j.nt || "") !== nt.topic) { nt.topic = j.nt || ""; ntSync(); }
       var next = (j.slips || []).map(function (s) {
         s.c = String(s.c); s.lines = (s.lines || []).filter(function (l) { return Number(l.qty) > 0; });
         s.lines.forEach(function (l) { l.id = String(l.id); });
         return s;
       }).filter(function (s) { return s.lines.length; })
         .sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : Number(a.c) - Number(b.c); });
-      if (!pk.slips || slipSig(next) === slipSig(pk.slips)) return;
-      if (j.nt !== undefined) { nt.topic = j.nt || ""; ntSync(); }
+      if (!pk.slips) return;
+      var base = pk.wait && pk.waitDate === date ? pk.wait : pk.slips;
+      if (slipSig(next) === slipSig(base)) return;
       var had = {}; pk.slips.forEach(function (x) { had[x.key] = 1; });
-      var fresh = next.filter(function (x) { return !had[x.key]; });
-      fresh.forEach(function (x) { newKeys[x.key] = 1; });
-      var added = next.length - pk.slips.length;
-      pk.slips = next; pk.loadedDate = date;
-      if (nt.shown) ntSubSet(fresh.length ? "伝票 " + fresh.length + " 件・一覧を 更新しました" : "一覧を 更新しました");
-      else if (added > 0) biToast("新しい 伝票が " + added + " 件 入りました（出庫）");
-      renderPick();
+      var fresh = next.filter(function (x) { return !had[x.key] && !ntSeen[x.key]; });
+      fresh.forEach(function (x) { newKeys[x.key] = 1; ntSeen[x.key] = 1; });
+      var undone = fresh.filter(function (x) { return !shipped(x); });
+      // 伝票を 開いて いる・✓ を 送って いる 間は 一覧を 変えない — 終わったら 入れる（前は ここで 読み直しを やめて いた）
+      if (pk.open || pk.sending || pickQ.length) { pk.wait = next; pk.waitDate = date; slipsLater(); }
+      else slipsApply(next);
+      if (!undone.length) return;
+      if (fromNt || nt.wait) { nt.wait = 0; clearTimeout(nt.tmr); ntShow(undone); }
+      else biToast("新しい 伝票が " + undone.length + " 件 入りました（出庫）");
     }).catch(function () {});
+  }
+  function slipsApply(next) {
+    pk.wait = null; pk.slips = next; pk.loadedDate = pk.date;
+    if (pk.open && !slipByKey(pk.open)) pk.open = "";
+    renderPick();
+  }
+  function slipsLater() {   // 伝票を 閉じたら・送り 終わったら 一覧に 入れる（1.5秒ごとに 見る・通信は しない）
+    if (pk.waitTmr) return;
+    pk.waitTmr = setInterval(function () {
+      if (!pk.wait || mode !== "shukko" || pk.waitDate !== pk.date) { clearInterval(pk.waitTmr); pk.waitTmr = 0; pk.wait = null; return; }
+      if (pk.open || pk.sending || pickQ.length || pk.loading) return;
+      clearInterval(pk.waitTmr); pk.waitTmr = 0; slipsApply(pk.wait);
+    }, 1500);
   }
   // 貯めた ✓ を 順に 送る
   function flushQ() {
@@ -1924,8 +1946,9 @@
   }
   // 一覧の まとめ方 — GROUP_TANTOU の 得意先は 担当者ごと、ほかは 引取先ごと（2026-11-13）
   var GROUP_TANTOU = { "27": 1 };
-  function grpOf(s) { return String((GROUP_TANTOU[s.c] ? s.tantou : s.hikitori) || ""); }
-  function grpLabel(c) { return GROUP_TANTOU[c] ? "担当" : "引取先"; }
+  // 担当ごとの 得意先も 引取先を 付ける — 同じ 担当で 引取先が 違う 伝票は 別の まとまりに（2026-11-30 ユーザー）
+  function grpOf(s) { return String((GROUP_TANTOU[s.c] ? [s.tantou, s.hikitori].filter(Boolean).join(" ・ ") : s.hikitori) || ""); }
+  function grpLabel(c) { return GROUP_TANTOU[c] ? "担当・引取先" : "引取先"; }
   var PV_KEY = "nishiki_scan_pkview2", pkView = lsGet(PV_KEY) || "item";   // はじめは 商品の 一覧（2026-11-16）
   var biOpen = {};   // 開いて いる 品物（得意先|品番）
   function itemListHtml(slips) {   // 案 2: 得意先 → 場所の 見出し → 品物（合計）。タップで 伝票ごとの 数（案 1）
@@ -2297,7 +2320,7 @@
     $("rowListL").innerHTML = list.length ? list.map(function (o) {
       var here = s && o.s.key === s.key;
       return '<div class="rl-it' + (here ? " here" : "") + '"><div class="rl-top"><b>' + esc(inTxt(o.l.nyukoDate) + o.l.name) + "</b><span>" + esc(o.l.qty) + " " + esc(unitOf(o.s.c, o.l.id)) + "</span></div>" +
-        '<div class="rl-who">' + (here ? "この 伝票 — " : esc(o.s.time || "—") + " ") + esc(o.s.client) + (o.s.tantou ? "・" + esc(o.s.tantou) : "") + "・" + esc(o.l.loc || "") + "</div></div>";
+        '<div class="rl-who">' + (here ? "この 伝票 — " : esc(o.s.time || "—") + " ") + esc(o.s.client) + (o.s.tantou ? "・" + esc(o.s.tantou) : "") + (o.s.hikitori ? "・" + esc(o.s.hikitori) : "") + "・" + esc(o.l.loc || "") + "</div></div>";
     }).join("") : '<div class="hint">ありません</div>';
     $("rowList").classList.remove("hidden");
   }
@@ -2307,14 +2330,14 @@
     var nm = normName(l.name), parts = [], tot = 0, html = "";
     (pk.slips || []).forEach(function (x) {
       if (x.key !== s.key && shipped(x)) return;
-      x.lines.forEach(function (y) { if (normName(y.name) === nm) { tot += parseFloat(y.qty) || 0; parts.push({ who: x.tantou || x.client, q: y.qty, d: inDay(y.nyukoDate) }); } });
+      x.lines.forEach(function (y) { if (normName(y.name) === nm) { tot += parseFloat(y.qty) || 0; parts.push({ who: [x.tantou, x.hikitori].filter(Boolean).join("・") || x.client, q: y.qty, d: inDay(y.nyukoDate) }); } });
     });
     if (parts.length > 1) html += '<div class="px sum"><div class="px-h">きょう この 商品の 合計</div><b>' + esc(tot) + "</b> " + esc(unitOf(s.c, l.id)) + " ＝ " +
       parts.map(function (p) { return esc(p.who) + " " + esc(p.q) + (p.d ? '<span class="px-d">（' + esc(p.d) + "）</span>" : ""); }).join(" ＋ ") + "</div>";
     var rows = rowsOf(l.loc), seen = {}, other = [];
     rows.forEach(function (r) { rowTodo(r).forEach(function (o) { var k = o.s.key + "|" + o.l.id; if (seen[k] || (o.s.key === s.key && o.l.id === l.id)) return; seen[k] = 1; other.push(o); }); });
     if (other.length) html += '<div class="px same"><div class="px-h">📍 ' + esc(rows.join("・")) + " で ほかに 取る もの</div>" + other.slice(0, 6).map(function (o) {
-      return esc(inTxt(o.l.nyukoDate) + o.l.name) + " <b>" + esc(o.l.qty) + "</b> → " + (o.s.key === s.key ? "この 伝票" : esc(o.s.tantou || o.s.client));
+      return esc(inTxt(o.l.nyukoDate) + o.l.name) + " <b>" + esc(o.l.qty) + "</b> → " + (o.s.key === s.key ? "この 伝票" : esc([o.s.tantou, o.s.hikitori].filter(Boolean).join("・") || o.s.client));
     }).join("<br>") + (other.length > 6 ? "<br>… ほか " + (other.length - 6) + " 件" : "") + "</div>";
     return html;
   }
@@ -2926,7 +2949,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-11-19a";
+  var VERSION = "2026-11-30a";
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
@@ -2962,7 +2985,7 @@
 
   // ══ 画面の 中の 出庫お知らせ（147）— 出庫 画面を 開いて いる 間だけ ntfy を 聞く（定期的には 読まない）══
   //   トピックは サーバーが 登録した 端末にだけ 返す（j.nt）。携帯の ntfy アプリと 同じ 知らせ。
-  var nt = { topic: "", es: null, shown: false }, newKeys = {};
+  var nt = { topic: "", es: null, shown: false }, newKeys = {}, ntSeen = {};
   function ntSubSet(t) { $("ntSub").textContent = hhmm(Date.now()) + "・" + t; }
   function ntHide() { nt.shown = false; $("ntBar").classList.add("hidden"); }
   function ntSync() {
@@ -2970,20 +2993,49 @@
     var want = !!(nt.topic && mode === "shukko" && !document.hidden && window.EventSource);
     if (want && !nt.es) {
       try {
-        var es = new EventSource("https://ntfy.sh/" + encodeURIComponent(nt.topic) + "/sse");
-        es.onmessage = function (e) { var d = {}; try { d = JSON.parse(e.data) || {}; } catch (x) {} if (d.event && d.event !== "message") return; ntGot(); };
-        es.onerror = function () { if (es.readyState === 2 && nt.es === es) nt.es = null; };
-        nt.es = es;
+        var es = new EventSource("https://ntfy.sh/" + encodeURIComponent(nt.topic) + "/sse"), opened = false;
+        var live = function () { nt.alive = Date.now(); };
+        es.addEventListener("keepalive", live);
+        es.addEventListener("open", function () {   // つなぎ直した 時は 切れて いた 間の 分を 読む（1分に 1回 まで）
+          live();
+          if (opened && Date.now() - (pk.slipsAt || 0) > 60000) softSlips();
+          opened = true;
+        });
+        es.onmessage = function (e) { live(); var d = {}; try { d = JSON.parse(e.data) || {}; } catch (x) {} if (d.event && d.event !== "message") return; ntGot(); };
+        es.onerror = function () { if (es.readyState === 2 && nt.es === es) { ntStop(); setTimeout(ntSync, 15000); } };   // 切れたら 15秒 後に つなぎ直す（2026-11-20）
+        nt.es = es; live();
+        // 黙って 切れて いないか — ntfy は 45秒ごとに keepalive を 送る。2分 何も 来なければ つなぎ直して 一覧も 読み直す
+        var dog = setInterval(function () {
+          if (nt.es !== es) { clearInterval(dog); return; }
+          if (Date.now() - nt.alive > 120000) { ntStop(); ntSync(); softSlips(); }
+        }, 30000);
+        nt.dog = dog;
       } catch (e) { nt.es = null; }
-    } else if (!want && nt.es) { try { nt.es.close(); } catch (e) {} nt.es = null; }
+    } else if (!want && nt.es) ntStop();
   }
+  function ntStop() {
+    if (nt.dog) { clearInterval(nt.dog); nt.dog = 0; }
+    if (nt.es) { try { nt.es.close(); } catch (e) {} nt.es = null; }
+  }
+  // 知らせが 来たら 一覧を 読み直す。🔔 と 音は 本当に 新しい 伝票が あった 時だけ（softSlips → ntShow）
+  //   別の 日の 出庫・もう 一覧に ある 伝票・🚚 済みの 伝票 では 鳴らない（2026-11-20）
   function ntGot() {
     if (mode !== "shukko") return;
+    nt.wait = 1; nt.tries = 0; clearTimeout(nt.tmr); ntCheck();
+  }
+  function ntCheck() {
+    if (!nt.wait || mode !== "shukko") { nt.wait = 0; return; }
+    nt.tries++;
+    softSlips(true);
+    if (nt.tries < 3) nt.tmr = setTimeout(ntCheck, nt.tries === 1 ? 8000 : 20000);   // サーバーの 控えが 古い 時の ため（8秒・28秒 後に もう 1回）
+    else nt.wait = 0;
+  }
+  function ntShow(list) {
     nt.shown = true;
-    ntSubSet(pk.open ? "伝票を 閉じると 一覧に 出ます" : "一覧を 読み直して います…");
+    var names = list.slice(0, 2).map(function (x) { return (x.time || "") + " " + x.client; }).join("・") + (list.length > 2 ? " ほか " + (list.length - 2) + " 件" : "");
+    $("ntSub").textContent = names + (pk.open ? " — 伝票を 閉じると 一覧に 出ます" : "");
     $("ntBar").classList.remove("hidden");
     try { tone(660, 0, 0.12); } catch (e) {}
-    softSlips(); setTimeout(softSlips, 8000);   // サーバーの 控えが 古い 時の ため もう 1回
   }
   $("ntX").addEventListener("click", function () { ntHide(); focusScan(); });
   $("ntGo").addEventListener("click", function () {
