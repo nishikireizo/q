@@ -1221,10 +1221,14 @@
   }
 
   // 書く 時は POST（本文に トークン）。失敗は 書いた か わからない ので やり直さない（呼ぶ 側が 貯めて 送り直す）
-  function apiPost(body) {
+  function apiPost(body, ms) {   // ms = 時間切れ（✓・🚚 は 25秒 — 返事が 来ない まま 止まらない・2026-12-02）
     var b = {}; for (var k in body) b[k] = body[k];
     b.t = token;
-    return fetch(API, { method: "POST", body: JSON.stringify(b), credentials: "omit", cache: "no-store" })
+    var ac = null, tm = 0;
+    try { ac = new AbortController(); } catch (e) { ac = null; }
+    var opt = { method: "POST", body: JSON.stringify(b), credentials: "omit", cache: "no-store" };
+    if (ac && ms) opt.signal = ac.signal;
+    var main = fetch(API, opt)
       .then(function (r) { return r.text(); })
       .then(function (txt) {
         var j; try { j = JSON.parse(txt); } catch (e) { throw new Error("Google の サーバーが 一時的に 失敗しました"); }
@@ -1232,6 +1236,11 @@
         if (!j || !j.ok) { var x = new Error((j && j.error) || "送れませんでした"); x.final = true; throw x; }
         return j;
       });
+    if (!ms) return main;
+    var late = new Promise(function (res, rej) {
+      tm = setTimeout(function () { try { if (ac) ac.abort(); } catch (e) {} rej(new Error("時間切れ")); }, ms);
+    });
+    return Promise.race([main, late]).then(function (j) { clearTimeout(tm); return j; }, function (e) { clearTimeout(tm); throw e; });
   }
 
   // ── 音（成功: 高い 音 1回・だめ: 低い 音 2回）──
@@ -1797,23 +1806,38 @@
       clearInterval(pk.waitTmr); pk.waitTmr = 0; slipsApply(pk.wait);
     }, 1500);
   }
-  // 貯めた ✓ を 順に 送る
+  // 貯めた ✓ を 順に 送る（2026-12-02: 🚚 が 届かず 15:30・16:15 の お知らせが 出ていた）
+  //   25秒で 時間切れ → 5・10・20・30秒 あとに 送り直す。返事が 来ないまま 40秒 → やり直す。
+  //   Google の 一時的な エラーも 送り直す（6回まで）。データが ちがう 時だけ すぐ やめる。
+  var qTry = 0, qTmr = 0, qSid = 0;
+  function qLater() {
+    clearTimeout(qTmr); qTmr = 0;
+    if (!pickQ.length) return;
+    qTmr = setTimeout(function () { qTmr = 0; if (!document.hidden) flushQ(); else qLater(); }, Math.min(30000, 5000 * Math.pow(2, Math.min(qTry - 1, 3))));
+  }
+  function qBad(e) { return /伝票・品番が ありません|日付が ちがいます/.test(String((e && e.message) || "")); }
   function flushQ() {
-    if (pk.sending || !pickQ.length) return;
-    var q = pickQ[0];
-    pk.sending = true;
-    (q.pal ? apiPost({ api: "pal", date: q.date, key: q.key, client: q.c, id: q.id, pals: q.pals || [] })
-           : apiPost({ api: "pick", date: q.date, key: q.key, client: q.c, id: q.id, on: q.on, hand: q.hand }))
+    if (pk.sending && Date.now() - (pk.sendAt || 0) > 40000) pk.sending = false;   // 返事が 来ない まま — もう一度
+    if (pk.sending || !pickQ.length || !token) return;
+    var q = pickQ[0], sid = ++qSid;
+    pk.sending = true; pk.sendAt = Date.now();
+    (q.pal ? apiPost({ api: "pal", date: q.date, key: q.key, client: q.c, id: q.id, pals: q.pals || [] }, 25000)
+           : apiPost({ api: "pick", date: q.date, key: q.key, client: q.c, id: q.id, on: q.on, hand: q.hand }, 25000))
       .then(function (j) {
+        if (sid !== qSid) return;   // やり直した 後の 古い 返事
+        qTry = 0; clearTimeout(qTmr); qTmr = 0;
         pickQ.shift(); saveQ(); pk.ver++;
         if (q.pal) { if (j.pals && !pickQ.some(function (x) { return x.pal && x.key === q.key; })) palFromKey(q.date, q.key, j.pals); }
         else if (q.date === pk.date && pk.serverDate === pk.date) pk.server[q.key] = j.lines || {};
         pk.sending = false; renderPick(); flushQ();
       })
       .catch(function (e) {
+        if (sid !== qSid) return;
         pk.sending = false;
-        if (e && e.final) { pickQ.shift(); saveQ(); pickMsg("bad", q.c + "-" + q.id, "送れませんでした: " + e.message); renderPick(); flushQ(); }
-        else renderPick();   // 電波など — 次に また 送る
+        if (e && e.auth) { renderPick(); return; }
+        qTry++;
+        if (e && e.final && (qBad(e) || qTry >= 6)) { qTry = 0; pickQ.shift(); saveQ(); pickMsg("bad", q.c + "-" + q.id, "送れませんでした: " + e.message); renderPick(); flushQ(); }
+        else { renderPick(); qLater(); }   // 電波・時間切れ・Google の 一時的な エラー — 少し あとに また 送る
       });
   }
   function queuePick(s, id, on, hand) {
@@ -1940,9 +1964,10 @@
     var m = pk.msg; if (!m) return "";
     return '<div class="pk-msg ' + m.kind + '"><span class="pk-code">' + esc(m.code) + "</span>" + esc(m.text) + "</div>";
   }
-  function qNote() {
-    var n = pickQ.filter(function (q) { return q.date === pk.date; }).length;
-    return n ? '<div class="pk-q">📶 未送信 ' + n + " — 電波が 戻ったら 送ります</div>" : "";
+  function qNote() {   // ほかの 日の 分も 数える（前の 日の 🚚 が 残って いても 分かる）
+    var n = pickQ.length, other = pickQ.filter(function (q) { return q.date !== pk.date; }).length;
+    return n ? '<div class="pk-q">📶 未送信 ' + n + (other ? "（ほかの 日 " + other + "）" : "") + " — 自動で 送り直します。届くと 消えます" +
+      ' <button type="button" class="link" data-pk="sendq">今 送る</button></div>' : "";
   }
   // 一覧の まとめ方 — GROUP_TANTOU の 得意先は 担当者ごと、ほかは 引取先ごと（2026-11-13）
   var GROUP_TANTOU = { "27": 1 };
@@ -2089,7 +2114,7 @@
           (newG ? '<div class="pk-g2"><small>' + grpLabel(s.c) + "</small>" + esc(grpOf(s) || "—") + "</div>" : "") +
           '<button type="button" class="slip' + (ok ? " done" : full ? " ldw" : "") + (s.key === pk.open ? " cur" : "") + '" data-slip="' + esc(s.key) + '">' +
           '<div class="slip-top"><span class="slip-time">' + esc(s.time || "—") + '</span><span class="slip-cl">' + esc(s.client) + "</span>" +
-            (ok ? '<span class="slip-tag sh">🚚 ' + (sh.at ? hhmm(sh.at) : "") + "</span>" : full ? '<span class="slip-tag ld">🚚 積み込み待ち</span>' : n ? '<span class="slip-tag">ピッキング中</span>' : "") +
+            (ok ? '<span class="slip-tag sh">🚚 ' + (sh.at ? hhmm(sh.at) : "") + (sh.wait ? " 未送信" : "") + "</span>" : full ? '<span class="slip-tag ld">🚚 積み込み待ち</span>' : n ? '<span class="slip-tag">ピッキング中</span>' : "") +
             '<span class="slip-n' + (full ? " ok" : n ? " mid" : "") + '">' + (ok ? "✓" : n + " / " + all) + "</span></div>" +
           '<div class="slip-sub">' + esc([s.hikitori, s.unso, s.tantou].filter(Boolean).join(" · ") || "—") + " · " + all + " 行" +
             (who.names.length ? ' <span class="slip-who">' + (ok ? "✓ " : "") + esc(who.names.join("・")) + "</span>" : "") + "</div>" +
@@ -2408,6 +2433,7 @@
     if (b.getAttribute("data-pk") === "v-slip" || b.getAttribute("data-pk") === "v-item") {
       pkView = b.getAttribute("data-pk") === "v-item" ? "item" : "slip"; lsSet(PV_KEY, pkView); renderPick(); return; }
     if (b.hasAttribute("data-slip")) { openSlip(b.getAttribute("data-slip")); renderPick(); window.scrollTo(0, 0); }
+    else if (a === "sendq") { qTry = 0; clearTimeout(qTmr); qTmr = 0; flushQ(); renderPick(); }
     else if (a === "prev" || a === "next") { pk.date = dayShift(pk.date, a === "prev" ? -1 : 1); pk.open = ""; pk.msg = null; loadSlips(); }
     else if (a === "reload") { pk.msg = null; loadSlips(); }
     else if (a === "close") { pk.open = ""; pk.msg = null; renderPick(); window.scrollTo(0, 0); }
@@ -2939,7 +2965,25 @@
     if (camStream) camOffTimer = setTimeout(dropCam, CAM_KEEP_MS);
   }
   $("camClose").addEventListener("click", function () { closeCam(); });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && mode === "shukko") { softSlips(); refreshPicks(); } });
+  // 日が 変わったら 今日へ（ホーム画面の アプリは 前の 日の まま 残る）。自分で ほかの 日に した 時は その まま（2026-12-02）
+  var pkToday = pk.date;
+  function dayRoll() {
+    var t = dayStr(new Date());
+    if (t === pkToday) return false;
+    var was = pk.date === pkToday; pkToday = t;
+    if (!was) return false;
+    pk.date = t; pk.open = ""; pk.msg = null; pkCl = "";
+    if (mode === "shukko") loadSlips();
+    return true;
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    var rolled = dayRoll();
+    flushQ();   // 貯めた ✓・🚚 は どの 画面でも 送る
+    if (!rolled && mode === "shukko") { softSlips(); refreshPicks(); }
+  });
+  window.addEventListener("pageshow", function () { flushQ(); });
+  setTimeout(function () { flushQ(); }, 2500);   // 開いた 時 — 前に 送れなかった 分
   // ほかの アプリに 行って 戻った 時: 開いていた カメラは 開き直す（動かなければ 見張りが 新しく 開く）
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) { camWasOpen = camShown(); if (camWasOpen) closeCam(); }
@@ -2949,7 +2993,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-11-30a";
+  var VERSION = "2026-12-02a";
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
