@@ -1348,11 +1348,15 @@
   .bi-gh { margin: 0; padding: 12px 16px 3px; border-radius: 0; background: none; color: var(--text); font-size: 14px; font-weight: 700; }
   .bi-gh span { color: var(--text-2); font-size: 12px; font-weight: 400; }
   /* 部屋 = 場所の 頭の 数字（81・82…・7・5・6）*/
-  .bi-rm { display: flex; align-items: baseline; gap: 0; margin: 0; padding: 7px 16px 4px; background: var(--surface-2); color: var(--text);
-           border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; }
-  .bi-rm b { font: 700 17px var(--mono); }
+  .bi-rm { display: flex; align-items: baseline; gap: 0; margin: 0; padding: 8px 16px 7px; min-height: 38px; box-sizing: border-box; background: var(--bg); color: var(--text);
+           border: 0; font-size: 13px; font-weight: 700; position: -webkit-sticky; position: sticky; top: 0; z-index: 3; }   /* 水色の 帯 — スクロール中も 上に 止まる */
+  .bi-rm svg.ic { flex: none; align-self: center; width: 17px; height: 17px; margin-right: 6px; color: var(--accent); stroke-width: 2.2; }
+  .bi-rm small { margin-right: 7px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+  .bi-rm b { font: 800 22px/1 var(--mono); }
+  .bi-rm.rm-x b { font-family: inherit; font-size: 15px; font-weight: 700; line-height: 1.5; }   /* その他・場所なし */
   .bi-rm span { color: var(--text-2); font-weight: 400; }
-  .bi-rm.bi-dn { margin: 0; color: var(--text-2); border-bottom-color: var(--line); }
+  .bi-rm.bi-dn { align-items: center; margin: 0; padding: 0 16px; background: var(--surface-2); color: var(--text-2);
+                 border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; }   /* ✓ 済み — これも 上に 止まる（同じ 高さ）*/
   .bi { position: relative; margin: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow: visible; }
   .bi-h { gap: 0; padding: 11px 16px; transition: background .15s; }
   .bi-h:active { background: var(--surface-2); }
@@ -1562,7 +1566,7 @@
     .menu .tile:last-child { border-bottom: 0; }
     #homeView { background: none; }
     #card, #pickSlip, #recentBox, #pickList { background: var(--surface); border-radius: 18px; overflow: hidden; }
-    #pickList { margin: 0 6px; }
+    #pickList { margin: 0 6px; overflow: clip; }   /* clip = 部屋の 帯が 上に 止まる（古い 端末は hidden の まま）*/
     #lookupView, #pickView { background: none; }
     .menu .tile .ti svg.ic { width: 34px; height: 34px; }
     .menu .tile b { font-size: 21px; }
@@ -1600,7 +1604,7 @@
   .yoyaku .yn, .yoyaku .yy-more { margin-left: 10px; }
   .yoyaku .yk small { font-size: 12px; color: var(--faint); }
   .lbl-go svg.ic, .pk-card .ship svg.ic, .pk-card.done h3 svg.ic, .ld-btn svg.ic { margin-right: 8px; }
-  .bi-rm span { margin-left: 8px; }
+  .bi-rm span { margin-left: auto; padding-left: 8px; }
   .bi-h > .bi-nm { margin: 0 12px; }
   .pk-card .crow > * + * { margin-left: 16px; }
   .qa-need span, .qa-need em { margin-left: 8px; }
@@ -2083,7 +2087,8 @@
       bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
       inbox: '<path d="M3.5 13.5l2.5-8h12l2.5 8v5h-17z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/>',
       clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-      print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14.5h10V21H7z"/>'
+      print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14.5h10V21H7z"/>',
+      pin: '<path d="M12 21.5s-7-6.3-7-11.3a7 7 0 0 1 14 0c0 5-7 11.3-7 11.3z"/><circle cx="12" cy="10" r="2.6"/>'
     });
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || "") + "</svg>";
   }
@@ -2125,7 +2130,10 @@
     var t = normalize(String(loc == null ? "" : loc)), m = /^(8\d|\d)/.exec(t);
     return m ? m[1] : t ? "その他" : "場所なし";
   }
-  function rmHead(rk, n) { return '<div class="bi-rm"><b>' + esc(rk) + "</b><span>" + (n || 0) + " 品</span></div>"; }
+  function rmHead(rk, n) {   // ピン ＋「部屋 81」＋ のこり 品数（その他・場所なし には 「部屋」を 付けない）
+    var rm = /^[0-9]/.test(rk);
+    return '<div class="bi-rm' + (rm ? "" : " rm-x") + '">' + ico("pin") + (rm ? "<small>部屋</small>" : "") + "<b>" + esc(rk) + "</b><span>" + (n || 0) + " 品</span></div>";
+  }
   // 先入れ先出し（一覧 用）— 名前ごとに まとめて 速く。いちばん 古い ロット（在庫 あり）を 返す
   function fifoOld(s, l) {
     var L = lists[s.c]; if (!L || !L.items || !L.at) return null;
@@ -3558,7 +3566,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-04a";
+  var VERSION = "2026-12-07a";
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
