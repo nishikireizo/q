@@ -1347,6 +1347,9 @@
   .pk-g span { color: var(--text-2); font-size: 12px; font-weight: 400; opacity: 1; }
   .bi-gh { margin: 0; padding: 12px 16px 3px; border-radius: 0; background: none; color: var(--text); font-size: 14px; font-weight: 700; }
   .bi-gh span { color: var(--text-2); font-size: 12px; font-weight: 400; }
+  .bi-gh { display: flex; align-items: center; min-height: 38px; box-sizing: border-box; padding: 8px 16px 7px; background: var(--bg); font-size: 15px; font-weight: 800;
+           position: -webkit-sticky; position: sticky; top: 0; z-index: 3; }   /* 担当・引取先 の 帯 — 部屋の 帯と 同じ 水色・上に 止まる（2026-12-09b）*/
+  .bi-gh span { margin-left: auto; padding-left: 8px; }
   /* 部屋 = 場所の 頭の 数字（81・82…・7・5・6）*/
   .bi-rm { display: flex; align-items: baseline; gap: 0; margin: 0; padding: 8px 16px 7px; min-height: 38px; box-sizing: border-box; background: var(--bg); color: var(--text);
            border: 0; font-size: 13px; font-weight: 700; position: -webkit-sticky; position: sticky; top: 0; z-index: 3; }   /* 水色の 帯 — スクロール中も 上に 止まる */
@@ -2592,9 +2595,9 @@
             var ok = it.slips.every(function (x) { return x.ok; }), part = !ok && it.slips.some(function (x) { return x.ok || x.ps; });
             var loc = l.loc || "場所なし", rk = roomKey(l.loc), rn = rmN[(pkSort === "grp" ? it.g : "") + "\u0001" + rk], fifo = !ok && fifoOld(it.slips[0].s, l);
             var head = ok ? (room !== "#done" ? '<div class="bi-rm bi-dn">✓ 済み ' + (items.length - left) + "</div>" : "")
-                          : (rk !== room ? rmHead(rk, rn) : "");
+                          : (pkSort !== "grp" && rk !== room ? rmHead(rk, rn) : "");   // 担当・引取先ごと の 時は 部屋の 帯 なし（2026-12-09b）
             if (pkSort === "grp" && !ok && it.g !== gNow) {
-              head = '<div class="bi-gh">' + esc((it.g || "（" + grpLabel(C.c) + " なし）")) + "<span>" + esc(grpLabel(C.c)) + " ・ のこり " + gLeft[it.g] + "</span></div>" + rmHead(rk, rn);
+              head = '<div class="bi-gh">' + esc((it.g || "（" + grpLabel(C.c) + " なし）")) + "<span>" + esc(grpLabel(C.c)) + " ・ のこり " + gLeft[it.g] + "</span></div>";
               gNow = it.g;
             }
             room = ok ? "#done" : rk;
@@ -2644,7 +2647,7 @@
     if (!c || (!c.stay && !biToastFree(c))) {
       c = null;
       var cand = [{ top: 0, left: 0, width: W }];
-      [].slice.call(document.querySelectorAll("#pickList .bi-rm, #pickList .pk-g")).forEach(function (h) {
+      [].slice.call(document.querySelectorAll("#pickList .bi-rm, #pickList .bi-gh, #pickList .pk-g")).forEach(function (h) {
         var r = h.getBoundingClientRect();
         if (r.height >= BT_H - 2 && r.top >= 0 && r.top + BT_H <= lim) cand.push({ top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width) });
       });
@@ -3629,7 +3632,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-09a";
+  var VERSION = "2026-12-09b";
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
