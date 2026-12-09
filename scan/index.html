@@ -1374,10 +1374,18 @@
   .bi.part .bi-ck { border-color: var(--amber-border); background: var(--amber-bg); }
   .bi.just { animation: justBg 1.4s ease; }
   .bi.just .bi-ck { animation: pop1 .45s var(--ease); }
-  .bi-more { margin-top: -6px; padding: 0 16px 10px 54px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--text-2);
-             text-decoration: underline; text-underline-offset: 2px; }
-  .bi-br { padding: 2px 16px 6px 54px; border-top: 1px solid var(--line); background: var(--surface-2); animation: drop .26s var(--ease); }
-  .bi-br button { border-bottom: 1px solid var(--line); color: var(--text); }
+  /* 同じ 品物が 2枚 以上の 伝票に ある 時（2026-12-07b）— からし色の「伝票 N 枚」＋ 伝票ごとの 行を いつも 見せる（押さなくて いい）。数の 下に「合計」 */
+  .bi-more { display: flex; align-items: flex-start; width: auto; margin-top: -5px; padding: 0 16px 3px 54px; border: 0; background: none;
+             font-size: 14px; line-height: 1.4; font-weight: 700; color: var(--amber); text-decoration: none; cursor: default; }
+  .bi-more svg { flex: none; width: 17px; height: 17px; margin: 1px 6px 0 0; }
+  .bi-sum { display: block; font-style: normal; font-weight: 700; color: var(--amber); }
+  .bi-br { margin: 0 16px 12px 62px; padding: 0 0 0 11px; border-top: 0; border-left: 2px solid var(--amber-border); background: none; }
+  .bi-br button { align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--text); }
+  .bi-br button:last-child { border-bottom: 0; }
+  .bi-br button em { margin-left: 8px; font: 500 12px var(--mono); color: var(--text-2); }
+  .bi-br button b { font: 700 17px var(--mono); }
+  .bi.ok .bi-more, .bi.ok .bi-sum, .bi.ok .bi-br button, .bi.ok .bi-br button.ok, .bi.ok .bi-br button em { color: var(--faint); }
+  .bi.ok .bi-br { border-left-color: var(--line); }
   .bi-br button.ok { color: var(--accent); }
   .bi-br button span::after { color: var(--faint); }
   .nt-new { background: none; color: var(--accent); padding: 0; font-size: 11px; }
@@ -1454,6 +1462,8 @@
 
   /* ── 下から 出る 窓（取る 数・確定・確かめる・伝票を 選ぶ・予約）— 下から 0.5cm で 止まる ── */
   .pop:not(.hidden) { animation: fadeIn .24s ease; }
+  .pop.ask { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* 窓の 外を 押すと 閉じる（2026-12-09a）— iPhone は cursor が 無いと 押した 事に ならない */
+  .pop.ask .pop-card { cursor: auto; }
   .pop.ask, #vMain.pk-mode #qtyAsk { align-items: flex-end; padding: 0 8px calc(var(--lift) + 8px); }
   .pop.ask .pop-card, #vMain.pk-mode .qty-card { width: 100%; max-width: 620px; border: 0; border-radius: 22px; padding: 10px 20px 16px;
                                                  max-height: calc(100vh - var(--lift) - 24px); overflow-y: auto; animation: sheetUp .42s var(--ease); }
@@ -1530,10 +1540,14 @@
   .pop.warn .pop-ok { background: var(--amber); border-color: var(--amber); }
   .pop-ok:active { transform: scale(.97); }
   /* お知らせ（下）— ダーク・下の タブの 上 */
-  .bi-toast { bottom: calc(var(--lift) + 16px); max-width: 500px; margin: 0 auto; background: var(--text); border-radius: 14px; font-size: 15px; font-weight: 700;
-              box-shadow: 0 8px 22px rgba(0,0,0,.22); }
-  .bi-toast:not(.hidden) { animation: toastIn .32s var(--ease); }
-  #vMain.pk-mode .bi-toast { bottom: calc(var(--lift) + 8px + var(--tabs-h) + 12px); }
+  /* お知らせ（✓ の 後 など）— ボタンを 隠さない（2026-12-09a）: 細い 帯 1行。置く 所は biToastPlace が 決める（部屋の 帯の 上 など、押せる 物の 無い 所）*/
+  .bi-toast { display: flex; align-items: center; justify-content: center; height: 38px; box-sizing: border-box; max-width: none; margin: 0; padding: 0 16px;
+              background: var(--text); border-radius: 0; font-size: 14px; font-weight: 700; line-height: 1.2; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+  .bi-toast, #vMain.pk-mode .bi-toast { top: 0; bottom: auto; left: 0; right: 0; }
+  .bi-toast.hidden { display: none; }
+  .bi-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .bi-toast b { flex: none; max-width: 60%; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  .bi-toast:not(.hidden) { animation: toastTop .28s var(--ease); }
   /* 新しい 出庫（上）*/
   .nt-bar { border: 1px solid var(--line); }
   .nt-bar:not(.hidden) { animation: dropIn .38s var(--ease); }
@@ -1590,6 +1604,7 @@
   @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
   @keyframes justBg { 0% { background-color: var(--accent-bg); } 100% { background-color: rgba(230,241,237,0); } }
   @keyframes toastIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+  @keyframes toastTop { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
   @keyframes dropIn { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
   @keyframes drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
   @keyframes rise { from { opacity: .2; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -2088,7 +2103,8 @@
       inbox: '<path d="M3.5 13.5l2.5-8h12l2.5 8v5h-17z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/>',
       clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
       print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14.5h10V21H7z"/>',
-      pin: '<path d="M12 21.5s-7-6.3-7-11.3a7 7 0 0 1 14 0c0 5-7 11.3-7 11.3z"/><circle cx="12" cy="10" r="2.6"/>'
+      pin: '<path d="M12 21.5s-7-6.3-7-11.3a7 7 0 0 1 14 0c0 5-7 11.3-7 11.3z"/><circle cx="12" cy="10" r="2.6"/>',
+      slips: '<path d="M8.5 7V4.5h11V17H17"/><rect x="4.5" y="7" width="12.5" height="12.5" rx="1.5"/><path d="M8 11.5h5.5M8 15h5.5"/>'
     });
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || "") + "</svg>";
   }
@@ -2590,11 +2606,11 @@
                 '<span class="bi-nm">' + esc(l.name) + (!ok && it.slips.some(function (x) { return newKeys && newKeys[x.s.key]; }) ? '<span class="nt-new">新</span>' : "") + "<small>" + (l.loc ? '<b class="bi-loc">' + esc(locLine(l.loc)) + "</b> · " : "") + esc(inDay(l.nyukoDate) || "—") + " 入庫 · " + esc(l.id) +
                   (it.slips.length === 1 && who.length ? " · " + esc(who[0]) : "") + "</small>" +
                   (fifo ? '<span class="bi-fifo">▲ 古い 入庫が あります（' + esc(inDay(fifo.nyukoDate)) + "・" + esc(locLine(fifo.location) || "場所なし") + "）</span>" : "") + "</span>" +
-                '<span class="bi-q">' + esc(String(part ? it.need - it.got : it.need)) + "<small>" + (part ? "のこり" : esc(u)) + "</small></span></button>" +
-              (it.slips.length > 1 ? '<button type="button" class="bi-more" data-bi="' + esc(k) + '">伝票 ' + it.slips.length + " 枚（" + esc(who.join("・")) + "）" + (open ? " ▲" : " ▼") + "</button>" : "") +
-              (open ? '<div class="bi-br">' + it.slips.map(function (x) {
+                '<span class="bi-q">' + esc(String(part ? it.need - it.got : it.need)) + "<small>" + (part ? "のこり" : esc(u)) + (it.slips.length > 1 && !part ? '<i class="bi-sum">合計</i>' : "") + "</small></span></button>" +
+              (it.slips.length > 1 ? '<div class="bi-more">' + ico("slips") + "<span>伝票 " + it.slips.length + " 枚</span></div>" : "") +
+              (it.slips.length > 1 ? '<div class="bi-br">' + it.slips.map(function (x) {
                 return '<button type="button" class="' + (x.ok ? "ok" : "") + '" data-slip="' + esc(x.s.key) + '"><span>' + (x.ok ? "✓ " : "") +
-                  esc((grpOf(x.s) || "—") + (dup(x) ? " " + (x.s.time || "") : "")) + "</span><b>" + (x.ps && !x.ok ? x.ps + " / " : "") + esc(x.q) + "</b></button>";
+                  esc(grpOf(x.s) || "—") + "<em>" + esc(x.s.time || "") + "</em></span><b>" + (x.ps && !x.ok ? x.ps + " / " : "") + esc(x.q) + "</b></button>";
               }).join("") + "</div>" : "") + "</div>";
           }).join("");
       }).join("") + '<div class="bi-none bi-hide" id="biNone">見つかりません</div>';
@@ -2602,8 +2618,42 @@
   function biDone(it) { return it.slips.every(function (x) { return x.ok; }); }
   var biToastT = null;
   function biToast(t) {   // 画面を ふさがない お知らせ — 次の 品物を すぐ 押せる
-    var el = $("biToast"); el.textContent = t; el.classList.remove("hidden");
-    clearTimeout(biToastT); biToastT = setTimeout(function () { el.classList.add("hidden"); }, 1800);
+    var el = $("biToast"), ls = String(t).split("\n"), tail = ls.length > 1 ? ls.pop() : "";
+    el.textContent = "";
+    var sp = document.createElement("span"); sp.textContent = ls.join("　"); el.appendChild(sp);   // 1行 — 左は 長ければ …、右（数 など）は いつも 見える
+    if (tail) { var tb = document.createElement("b"); tb.textContent = tail; el.appendChild(tb); }
+    el.classList.remove("hidden"); biToastAt = null; biToastPlace();
+    clearTimeout(biToastT); clearInterval(biToastI);
+    biToastI = setInterval(biToastPlace, 150);   // 一覧が 動いても（スクロール・描き直し）ボタンの 上に 行かない
+    biToastT = setTimeout(function () { el.classList.add("hidden"); clearInterval(biToastI); }, 1800);
+  }
+  // お知らせを 置く 所 — ボタンを 隠さない（2026-12-09a）。画面の 一番 上 → 見えて いる 部屋・得意先の 帯 → 押せる 物の 無い すき間 の 順に 探す
+  var biToastI = null, biToastAt = null, BT_H = 38;
+  var BT_HIT = "button, a, input, select, textarea, label, [data-pk], [data-slip], [data-line], [data-row], [data-bi-go], [data-sort]";
+  function biToastFree(c) {   // その 帯の 下に 押せる 物が 無いか（お知らせ 自身は 押せない ので 数えない）
+    var ys = [3, BT_H / 2, BT_H - 3];   // 横は 14px ごと — 小さい ボタンも 見落とさない
+    for (var x = c.left + 5; x < c.left + c.width - 2; x += 14) for (var j = 0; j < ys.length; j++) {
+      var e = document.elementFromPoint(x, c.top + ys[j]);
+      if (e && e.closest && e.closest(BT_HIT)) return false;
+    }
+    return true;
+  }
+  function biToastPlace() {
+    var el = $("biToast"); if (el.classList.contains("hidden")) return;
+    var W = window.innerWidth, lim = window.innerHeight * 0.6, c = biToastAt;
+    if (!c || (!c.stay && !biToastFree(c))) {
+      c = null;
+      var cand = [{ top: 0, left: 0, width: W }];
+      [].slice.call(document.querySelectorAll("#pickList .bi-rm, #pickList .pk-g")).forEach(function (h) {
+        var r = h.getBoundingClientRect();
+        if (r.height >= BT_H - 2 && r.top >= 0 && r.top + BT_H <= lim) cand.push({ top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width) });
+      });
+      for (var y = 12; y + BT_H <= lim; y += 12) cand.push({ top: y, left: 0, width: W });
+      for (var k = 0; k < cand.length && !c; k++) if (biToastFree(cand[k])) c = cand[k];
+      if (!c) c = { top: 0, left: 0, width: W, stay: true };   // どこも 空いて いない — 一番 上（この お知らせの 間は 探し直さない）
+      biToastAt = c;
+    }
+    el.style.top = c.top + "px"; el.style.left = c.left + "px"; el.style.width = c.width + "px"; el.style.right = "auto";
   }
   // 探す — かな・カナ、全角・半角、空白は 気にしない
   var biQ = "";
@@ -3074,6 +3124,19 @@
   }
   function closeSlipAsk() { $("slipAsk").classList.add("hidden"); }
   $("slipAskNo").addEventListener("click", function () { closeSlipAsk(); focusScan(); });
+  // 下から 出る 窓 — 窓の 外（暗い 所）を 押しても 閉じる。やめる・もどる・閉じる を 押したのと 同じ（2026-12-09a）
+  // 窓より 下（スキャナーの 所・下から 0.5cm）は 数えない — 手が 当たって 閉じない ように
+  var ASK_NO = { qtyAsk: "qaNo", handAsk: "handNo", slipAsk: "slipAskNo", shipAsk: "shipNo", yyAsk: "yyX", rowList: "rowListX" };
+  Object.keys(ASK_NO).forEach(function (id) {
+    var box = $(id), no = $(ASK_NO[id]);
+    if (!box || !no) return;
+    box.addEventListener("click", function (e) {
+      if (e.target !== box) return;
+      var card = box.querySelector(".pop-card");
+      if (card && e.clientY > card.getBoundingClientRect().bottom) return;
+      no.click();
+    });
+  });
   $("slipAskL").addEventListener("click", function (e) {
     var gb = e.target.closest("button[data-g]");
     if (gb) { askSlip($("slipAsk").dataset.c, $("slipAsk").dataset.id, askGroups[+gb.getAttribute("data-g")] || [], true); return; }
@@ -3566,7 +3629,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-07a";
+  var VERSION = "2026-12-09a";
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
