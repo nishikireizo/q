@@ -2377,7 +2377,11 @@
       ".ny-mrow { display: flex; align-items: center; text-align: left; }",
       ".ny-kt { font-size: 13px; font-weight: 700; color: var(--text-2); padding-left: 2px; }",
       ".ny-mrow .ny-mode { margin-left: auto; display: inline-flex; align-items: center; padding: 6px 12px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--accent-bg); font-size: 13px; font-weight: 800; }",
-      ".ny-mrow .ny-mode::before { content: \"⇄\"; margin-right: 5px; font-size: 14px; }"
+      ".ny-mrow .ny-mode::before { content: \"⇄\"; margin-right: 5px; font-size: 14px; }",
+      ".ny-lf em { font-style: normal; margin-left: 8px; font-size: 11px; color: var(--text-2); white-space: nowrap; }",
+      ".ny-lf .ny-lb { margin-left: auto; display: inline-flex; align-items: center; padding: 5px 11px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 800; }",
+      ".ny-lf .ny-lb .ic { width: 15px; height: 15px; margin-right: 4px; color: var(--accent); }",
+      ".ny-lf.later .ny-lb { background: var(--accent); color: #fff; } .ny-lf.later .ny-lb .ic { color: #fff; }"
     ].join("\n");
     document.head.appendChild(st);
   })();
@@ -2549,8 +2553,8 @@
         '<button type="button" class="ny-qf' + (foc ? " on" : "") + '" data-nyq="' + i + '"><b>' + esc(p.n || "") + (foc ? "<i></i>" : "") + "</b>" +
           (cx ? '<span class="cx">' + esc(cx) + "</span>" : !p.n && !foc ? '<span class="cx">数を 入れる</span>' : "") + "</button>" +
         '<button type="button" class="ny-del" data-nydel="' + i + '" aria-label="パレット ' + p.no + ' を 消す">消す</button></div>' +
-        '<button type="button" class="ny-lf' + (p.loc ? "" : " later") + '" data-nyl="' + i + '">' + ico("pin") + "<small>場所</small><b>" + (p.loc ? esc(p.loc) : "あとで") + "</b>" +
-          "<span>" + (p.orig && !dirty ? "保存済み · " : dirty && p.orig ? "変えた · " : "") + (p.loc ? "変える ›" : "入れる ›") + "</span></button></div>";
+        '<button type="button" class="ny-lf' + (p.loc ? "" : " later") + '" data-nyl="' + i + '"><small>場所</small><b>' + (p.loc ? esc(p.loc) : "あとで") + "</b>" +
+          (p.orig ? "<em>" + (dirty ? "変えた" : "保存済み") + "</em>" : "") + '<span class="ny-lb">' + ico("pin") + (p.loc ? "場所を 変える" : "場所を 入れる") + "</span></button></div>";
     });
     h += '<button type="button" class="ny-addp" data-nyact="add">＋ パレットを 追加</button></div>';
     h += '<div class="ny-tot' + (total > q ? " over" : total === q ? " same" : "") + '">合計 / 入庫数' + (nyDirty(o) ? '<small>保存 まだ</small>' : "") + "<b>" + total + " / " + esc(q) + "</b></div>";
@@ -4210,7 +4214,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-11c";
+  var VERSION = "2026-12-11d";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
