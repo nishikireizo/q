@@ -1512,6 +1512,15 @@
   .qa-need em { color: var(--text-2); opacity: 1; }
   .qa-after { text-align: right; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--text-2); }
   .qa-after b { font-size: 15px; font-weight: 700; color: var(--text); }
+  .qa-after { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 7px 12px; border: 2px solid #f0c419; border-radius: 12px; background: #fff6cc; color: #6b5200; text-align: left; }
+  .qa-after .qa-zan { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 30px; padding: 0 8px; border-radius: 8px; background: #f0c419; color: #3d2f00; font-size: 17px; font-weight: 900; }
+  .qa-after b { margin: 0; font: 800 30px var(--mono); line-height: 1; color: #3d2f00; }
+  .qa-after .u { font-size: 14px; font-weight: 700; color: #6b5200; }
+  .qa-after small { margin-left: auto; font-size: 12px; font-weight: 700; color: #8a6d00; text-align: right; }
+  .qa-after.z small { color: #c0392b; font-size: 13px; }
+  #qtyAsk:not(.fold) .qa-after { margin-top: 6px; padding: 4px 10px; }
+  #qtyAsk:not(.fold) .qa-after b { font-size: 22px; }
+  #qtyAsk:not(.fold) .qa-after .qa-zan { height: 26px; font-size: 15px; }
   .qa-done div { background: var(--accent-bg); }
   .qa-all { display: flex; align-items: center; justify-content: center; height: 56px; margin-top: 14px; padding: 0; border-radius: 14px; background: var(--accent);
             font-size: 18px; font-weight: 700; transition: transform .12s; }
@@ -2309,6 +2318,9 @@
       ".ny-cf { display: flex; align-items: flex-end; padding: 0 0 6px; }",
       ".ny-cf .bx { flex: 1; min-width: 0; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); padding: 2px 4px 4px; font-family: inherit; color: var(--text); text-align: center; }",
       ".ny-cf .bx.on { border-color: var(--accent); background: var(--accent-bg); }",
+      ".ny-cf .bx.bad { border-color: #d63020; background: #fff0ed; }",
+      ".ny-cf .bx.bad small, .ny-cf .bx.bad b { color: #d63020; }",
+      ".ny-mrow .ny-fix { margin-left: auto; padding: 4px 11px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; }",
       ".ny-cf .bx small { display: block; font-size: 11px; color: var(--text-2); }",
       ".ny-cf .bx b { display: block; font: 700 24px var(--mono); line-height: 1.2; min-height: 29px; }",
       ".ny-cf .op { flex: none; width: 18px; text-align: center; font-size: 18px; font-weight: 800; color: var(--text-2); padding-bottom: 10px; }",
@@ -2394,7 +2406,15 @@
   function nyFind(c, id) { return (ny.items || []).filter(function (x) { return String(x.c) === String(c) && String(x.id) === String(id); })[0] || null; }
   function nyDayOf(s) { var m = String(s || "").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m ? m[1] + "/" + ("0" + m[2]).slice(-2) + "/" + ("0" + m[3]).slice(-2) : ""; }
   function nyOthers(st, cur) { return st.pals.filter(function (p) { return !cur || p.no !== cur.no; }).reduce(function (a, p) { return a + p.n; }, 0); }
-  function nyEnter() { if (ny.loadedDate !== ny.date || !ny.items) nyLoad(); else nyRender(); }
+  function nyEnter() { if (ny.loadedDate !== ny.date || !ny.items || Date.now() - (ny.loadedAt || 0) > 60000) nyLoad(); else nyRender(); }   // 1分 より 古い 一覧 は 読み直す
+  function nyKeep(o) {   // 保存 した 商品 を すぐ 一覧 に 出す（PC で あとから 入れた 入庫・ほかの 日 の ラベル も）+ 読み直す
+    var it = o.it;
+    if (!nyFind(o.c, o.id)) {
+      if (it.day && it.day !== ny.date) { ny.extra = ny.extra || {}; (ny.extra[ny.date] = ny.extra[ny.date] || []).push(it); }
+      if (ny.items) ny.items.push(it);
+    }
+    nyLoad();
+  }
   function nyWake() {
     var t = dayStr(new Date());
     if (ny.today !== t) { if (ny.date === ny.today) { ny.date = t; ny.items = null; } ny.today = t; }
@@ -2406,7 +2426,13 @@
     ny.loading = true; ny.err = ""; nyRender();
     apiGet({ api: "nyuko", date: date }).then(function (j) {
       if (seq !== ny.seq) return;
-      ny.loading = false; ny.items = j.items || []; ny.scan = j.scan || {}; ny.loadedDate = date;
+      var old = ny.scan || {}, items = j.items || [], ex = (ny.extra && ny.extra[date]) || [];
+      ny.scan = j.scan || {};
+      ex.forEach(function (x) {   // ほかの 日 の 入庫 で 今日 保存 した もの も 残す
+        if (!items.some(function (y) { return String(y.c) === String(x.c) && String(y.id) === String(x.id); })) items.push(x);
+        var k = nyKey(x.c, x.id); if (!ny.scan[k] && old[k]) ny.scan[k] = old[k];
+      });
+      ny.loading = false; ny.items = items; ny.loadedDate = date; ny.loadedAt = Date.now();
       if (ny.open) { var f = nyFind(ny.open.c, ny.open.id); if (f) ny.open.it = f; }
       nyRender();
     }).catch(function (e) {
@@ -2480,6 +2506,8 @@
     lsSet(NY_MEMO, JSON.stringify(keep));
   }
   function nyMemoTxt(m) { return m.d + "段 × " + m.p + (m.b ? " ＋ " + m.b : ""); }
+  function nyForce(o) { return (parseFloat(o && o.it && o.it.qty) || 0) > 10; }   // 入庫数 が 10 より 多い = 段 で だけ 数える
+  function nyBad(p) { var b = parseInt(p.b, 10) || 0; return !!(p.calc && b > 0 && b >= (parseInt(p.p, 10) || 0)); }   // バラ は 1段の 数 より 少なく
   function nyCalcN(cur) { var t = (parseInt(cur.d, 10) || 0) * (parseInt(cur.p, 10) || 0) + (parseInt(cur.b, 10) || 0); return t ? String(t) : ""; }
   function nyLastP(o) { var v = ""; o.pals.forEach(function (x) { if (!x.del && x.calc && parseInt(x.p, 10)) v = String(parseInt(x.p, 10)); }); return v; }
   function nyCalcSet(cur, on, save) {
@@ -2499,7 +2527,7 @@
     var rest = Math.max(0, o.it.qty - nyTotal(o)), pref = lsGet("nishiki_scan_nycalc");
     var p = { no: nyNextNo(o), n: "", loc: "", orig: null, del: false, calc: false, d: "", p: "", b: "", f: "d" };
     o.pals.push(p); o.foc = o.pals.length - 1;
-    if (pref === "1" || (pref !== "0" && rest >= 10)) nyCalcSet(p, true, false);
+    if (nyForce(o) || pref === "1" || (pref !== "0" && rest >= 10)) nyCalcSet(p, true, false);
     return p;
   }
   function nyDraft(o) {
@@ -2567,11 +2595,14 @@
   function nyPanelHtml() {
     var o = ny.open, p = o.pals[o.foc], h = "";
     if (p && !p.del) {
+      var forced = nyForce(o);
+      if (forced && !p.calc) { if (p.orig || p.n) p.calc = true; else nyCalcSet(p, true, false); }
       var rest = Math.max(0, o.it.qty - nyTotal(o, p));
       var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", p.calc ? "next" : "rest", "0", "bs"];
-      var bx = function (f, lb) { return '<button type="button" class="bx' + (p.f === f ? " on" : "") + '" data-nyf="' + f + '"><small>' + lb + "</small><b>" + esc(p[f]) + "</b></button>"; };
+      var bx = function (f, lb) { return '<button type="button" class="bx' + (p.f === f ? " on" : "") + (f === "b" && nyBad(p) ? " bad" : "") + '" data-nyf="' + f + '"><small>' + lb + "</small><b>" + esc(p[f]) + "</b></button>"; };
       h = '<div class="ny-mrow"><span class="ny-kt">パレット ' + p.no + " の 数</span>" +
-        '<button type="button" class="ny-mode" data-nyk="calc">' + (p.calc ? "数だけ 入れる" : "段 × 1段の 数 で 数える") + "</button></div>" +
+        (forced ? '<span class="ny-fix">段 × 1段の 数 ＋ バラ</span></div>'
+          : '<button type="button" class="ny-mode" data-nyk="calc">' + (p.calc ? "数だけ 入れる" : "段 × 1段の 数 で 数える") + "</button></div>") +
         (p.calc ? '<div class="ny-cf">' + bx("d", "段") + '<span class="op">×</span>' + bx("p", "1段の 数") + '<span class="op">＋</span>' + bx("b", "バラ") +
           '<span class="eq">＝ <b>' + esc(p.n || "0") + "</b></span></div>" : "") +
         '<div class="ny-np">' + keys.map(function (k) {
@@ -2655,12 +2686,15 @@
   }
   function nyKeyPress(k) {
     var o = ny.open, p = o && o.pals[o.foc]; if (!p || p.del || ny.sheet || ny.look) return;
-    if (k === "calc") { if (p.calc) { p.calc = false; lsSet("nishiki_scan_nycalc", "0"); } else nyCalcSet(p, true, true); nyRender(); return; }
+    if (k === "calc") { if (nyForce(o)) return; if (p.calc) { p.calc = false; lsSet("nishiki_scan_nycalc", "0"); } else nyCalcSet(p, true, true); nyRender(); return; }
     if (k === "next") { p.f = p.f === "d" ? "p" : p.f === "p" ? "b" : "d"; nyRender(); return; }
     if (p.calc) {
       var v = p[p.f] || "";
       if (k === "bs") v = v.slice(0, -1);
       else if (/^[0-9]$/.test(k) && v.length < 4 && !(k === "0" && !v)) v += k;
+      if (p.f === "b" && k !== "bs" && v && parseInt(v, 10) >= (parseInt(p.p, 10) || 0)) {
+        beep(false); showPop("warn", "", parseInt(p.p, 10) > 0 ? "バラ は 1段の 数（" + parseInt(p.p, 10) + "）より 少なく" : "先に 1段の 数 を 入れて ください"); return;
+      }
       p[p.f] = v; p.n = nyCalcN(p);
     }
     else if (k === "bs") p.n = p.n.slice(0, -1);
@@ -2707,12 +2741,14 @@
           if (j.state) ny.scan[nyKey(o.c, o.id)] = j.state;
           beep(true); showPop("ok", o.id, "✓ 保存 ・ 事務所に 知らせました — " + st.total + " / " + it.qty);
           if (ny.open === o) nyClose();
+          nyKeep(o);
         }).catch(function (e) { nyFail(e, "保存は しました が 知らせられませんでした"); });
         return;
       }
       beep(true);
       showPop("ok", o.id, (st.total === it.qty ? "✓ 保存 — 入庫数と 同じ" : "✓ 保存 — " + st.total + " / " + it.qty) + (left ? " · 場所 まだ " + left : "") + cell);
       nyClose();
+      nyKeep(o);
     });
   }
   function nyLocPad(i) {
@@ -2753,6 +2789,8 @@
         if (!confirm("パレット " + bad.no + " の 数が 空です。この パレットを 消しますか？")) { o.foc = o.pals.indexOf(bad); nyRender(); return; }
         bad.del = true;
       }
+      var bb = o.pals.filter(function (p) { return !p.del && nyBad(p); })[0];
+      if (bb) { beep(false); o.foc = o.pals.indexOf(bb); bb.f = "b"; showPop("warn", "", "パレット " + bb.no + ": バラ は 1段の 数 より 少なく"); nyRender(); return; }
       if (!nyDirty(o)) { nyClose(); return; }   // 変えた 所 なし = 一覧へ
       if (!o.looked) { beep(false); nyLookOpen(); nyRender(); return; }
       var tot = nyTotal(o), q = o.it.qty;
@@ -3432,8 +3470,9 @@
     var u = unitOf(s.c, l.id), old = olderLots(s, l), done = palOf(s, l.id);
     $("qaCode").textContent = s.c + "-" + l.id + (hand ? "（手 — QR なし）" : "");
     $("qaT").textContent = inTxt(l.nyukoDate) + l.name;
-    $("qaNeed").innerHTML = "<small>" + (done.length ? "あと" : "取る 数") + "</small><b>" + left + "</b><span>" + esc(u) + "</span>" + (done.length ? "<em>（伝票 " + esc(l.qty) + "）</em>" : "");
-    $("qaAfter").innerHTML = l.after == null ? "" : "取った 後 <b>" + esc(l.after) + "</b> " + esc(u) + (Number(l.after) === 0 ? "（空に なります）" : "");   // 出庫の 最終在庫（147）
+    $("qaNeed").innerHTML = "<small>" + (done.length ? "あと" : "出庫数") + "</small><b>" + left + "</b><span>" + esc(u) + "</span>" + (done.length ? "<em>（伝票 " + esc(l.qty) + "）</em>" : "");
+    $("qaAfter").innerHTML = l.after == null ? "" : '<span class="qa-zan">残</span><b>' + esc(l.after) + '</b><span class="u">' + esc(u) + "</span><small>" + (Number(l.after) === 0 ? "空に なります" : "取った 後 の 在庫") + "</small>";
+    $("qaAfter").classList.toggle("z", l.after != null && Number(l.after) === 0);   // 出庫の 最終在庫（147）
     $("qaS").innerHTML = '<span class="qa-loc">' + esc(locLine(l.loc) || "場所なし") + "</span>" + esc(s.tantou || s.hikitori || "") +
       (old.length ? '<span class="qa-fifo">▲ もっと 古い ロット ' + esc(old[0].number) + "（" + esc(inDay(old[0].nyukoDate)) + "・" + esc(locLine(old[0].location) || "場所なし") + "）が あります</span>" : "");
     $("qaDone").innerHTML = done.map(function (p, i) { return "<div>パレット " + (i + 1) + "：" + esc(palTxt(p)) + "</div>"; }).join("");
@@ -4214,7 +4253,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-11d";
+  var VERSION = "2026-12-11e";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
