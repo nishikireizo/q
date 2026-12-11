@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="スキャン">
@@ -39,6 +39,7 @@
     --brown: #a88068; --radius: 18px; --mono: "DM Mono", ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  *, *::before, *::after { touch-action: manipulation; }   /* 2回 押し で 拡大 しない（2026-12-11c） */
   html.m-ny { --bg: #e7e2fb; --surface-2: #f4f1fd; --border: #dcd5f2; }   /* 入庫 は 薄紫 — 出庫（水色）と 分ける（2026-12-11a） */
   html, body { margin: 0; background: var(--bg); color: var(--text); }
   body { font-family: "Noto Sans JP", -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
@@ -2375,7 +2376,8 @@
       ".ny-tot small { margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--amber); align-self: center; }",
       ".ny-mrow { display: flex; align-items: center; text-align: left; }",
       ".ny-kt { font-size: 13px; font-weight: 700; color: var(--text-2); padding-left: 2px; }",
-      ".ny-mrow .ny-mode { margin-left: auto; }"
+      ".ny-mrow .ny-mode { margin-left: auto; display: inline-flex; align-items: center; padding: 6px 12px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--accent-bg); font-size: 13px; font-weight: 800; }",
+      ".ny-mrow .ny-mode::before { content: \"⇄\"; margin-right: 5px; font-size: 14px; }"
     ].join("\n");
     document.head.appendChild(st);
   })();
@@ -4208,7 +4210,12 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-11b";
+  var VERSION = "2026-12-11c";
+  (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
+    var no = function (e) { e.preventDefault(); };
+    ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
+    document.addEventListener("touchmove", function (e) { if (e.scale !== undefined && e.scale !== 1) e.preventDefault(); }, { passive: false });
+  })();
   $("verLbl").textContent = "版 " + VERSION;
   function checkUpdate() {
     if (!window.fetch) return;
