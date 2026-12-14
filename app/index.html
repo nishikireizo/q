@@ -53,7 +53,18 @@ document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, 
 
   var q = new URLSearchParams(location.search);
   var h = new URLSearchParams(location.hash.replace(/^#/, ""));
-  if (q.get("reset") === "1") store(KEY, null);
+  /* Login: iPhone forgets the system login kept inside Google's frame when this app
+     is closed. So the system hands its login token (12 h, renewed on every open)
+     to this page, and this page gives it back with ?s= next time.
+     Logout or a refused token clears it. */
+  var TK = "nsAppTok";
+  if (q.get("reset") === "1") { store(KEY, null); store(TK, null); }
+  window.addEventListener("message", function (e) {
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    var d = e.data;
+    if (!d || typeof d !== "object" || typeof d.nsAppTok !== "string") return;
+    store(TK, /^[A-Za-z0-9-]{20,64}$/.test(d.nsAppTok) ? d.nsAppTok : null);
+  });
   var id = idFrom(q.get("id") || h.get("id")) || idFrom(read(KEY));
   if (id) store(KEY, id);
 
@@ -61,7 +72,8 @@ document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, 
     var f = document.createElement("iframe");
     f.id = "sys";
     f.setAttribute("allow", "camera; microphone; clipboard-read; clipboard-write; fullscreen");
-    f.src = "https://script.google.com/macros/s/" + id + "/exec";
+    var tok = read(TK);
+    f.src = "https://script.google.com/macros/s/" + id + "/exec" + (tok ? "?s=" + encodeURIComponent(tok) : "");
     var w = document.getElementById("wait");
     var done = function () { w.className = "hide"; };
     f.addEventListener("load", done);
