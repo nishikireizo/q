@@ -2858,7 +2858,7 @@
   function locKey(s) { return String(s || "～").replace(/\d+/g, function (n) { return ("0000" + n).slice(-5); }); }
   function normName(s) { return normalize(s).toLowerCase(); }
   function slipByKey(k) { return (pk.slips || []).filter(function (s) { return s.key === k; })[0] || null; }
-  function unitOf(c, id) { var it = lists[c] && lists[c].items[id]; return (it && it.nishikata) || ""; }
+  function unitOf(c, id) { return ""; }   // 出庫 の 数 は 数字 だけ（荷姿 ケース は 商品 に よって ある・ない が あるので 出さない）
   function pickMsg(kind, code, text, line, extra) { pk.msg = { kind: kind, code: code, text: text, line: line || "" }; if (mode === "shukko") showPop(kind, code, text, extra); }
   // 入庫日 を 商品名の 前に — 同じ 商品が 多いので どの 入庫か 分かる よう（2026-11-13）
   function inTxt(d) { var t = inDay(d); return t ? t + " 入庫 " : ""; }
@@ -3112,7 +3112,7 @@
     var todo = pkSlipsAll().filter(function (s) { return !shipped(s); });
     if (!todo.length) return '<div class="pk-empty2"><b>' + ico("truck") + '</b>積む 伝票は ありません</div>';
     var full = todo.filter(function (s) { return slipCount(s) === s.lines.length; }), part = todo.filter(function (s) { return slipCount(s) < s.lines.length; });
-    var lines = function (s) { return "<ul>" + s.lines.map(function (l) { return "<li><span>" + esc(l.name) + " <small>" + esc(inDay(l.nyukoDate) || "") + "</small></span><b>" + esc(l.qty + " " + unitOf(s.c, l.id)) + "</b></li>"; }).join("") + "</ul>"; };
+    var lines = function (s) { return "<ul>" + s.lines.map(function (l) { return "<li><span>" + esc(l.name) + " <small>" + esc(inTxt(l.nyukoDate).trim()) + "</small></span><b>" + esc(l.qty + " " + unitOf(s.c, l.id)) + "</b></li>"; }).join("") + "</ul>"; };
     return '<div class="pk-lbl">積み込み 待ち ' + full.length + "</div>" +
       (full.length ? full.map(function (s) {
         return '<div class="pk-card ready"><h3>' + esc(s.client) + (grpOf(s) ? " — " + esc(grpOf(s)) : "") + "</h3>" +
@@ -4253,7 +4253,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-11e";
+  var VERSION = "2026-12-14a";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
