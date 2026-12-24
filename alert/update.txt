@@ -1,0 +1,21 @@
+# ニシキ冷蔵 — 出庫お知らせ の プログラムを 新しく する。もう 入って いる PC だけ（キー・サーバー・PC の 番 は 今の まま）。PowerShell に 1行:
+#   irm https://nishikireizo.github.io/q/alert/update.txt | iex
+& {
+  $ErrorActionPreference = "Stop"
+  $inst = Join-Path $env:USERPROFILE "nishiki-alert"; $p = Join-Path $inst "shukko_alert.ps1"
+  if (-not (Test-Path $p)) { Write-Host "  この PC には 出庫お知らせ が 入って いません"; return }
+  $old = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
+  $d = [regex]::Match($old, "macros/s/([A-Za-z0-9_-]{20,})/exec").Groups[1].Value
+  $k = [regex]::Match($old, '\$Key\s*=\s*"([^"]{16,})"').Groups[1].Value
+  if (-not $d -or -not $k) { Write-Host "  今の プログラムから 設定を 読めません — 止めます（何も 変えて いません）"; return }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $t = Join-Path $inst "shukko_alert.new.ps1"
+  Invoke-WebRequest -UseBasicParsing -Uri ("https://nishikireizo.github.io/q/alert/shukko_alert.ps1?nc=" + (Get-Random)) -OutFile $t
+  $s = ([IO.File]::ReadAllText($t, [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n").Replace("__DEPLOY__", $d).Replace("__KEY__", $k)
+  Remove-Item $t -ErrorAction SilentlyContinue
+  $err = $null; $null = [Management.Automation.Language.Parser]::ParseInput($s, [ref]$null, [ref]$err)
+  if (@($err).Count -or -not $s.Contains("api=alert") -or -not $s.Contains($d) -or -not $s.Contains($k)) { Write-Host "  ダウンロードが おかしい — 止めます（何も 変えて いません）"; return }
+  Copy-Item $p (Join-Path $inst "shukko_alert.old.ps1") -Force
+  [IO.File]::WriteAllText($p, $s, (New-Object Text.UTF8Encoding $true))
+  Write-Host "  OK — 出庫お知らせ を 新しく しました（前の 物 = shukko_alert.old.ps1）"
+}

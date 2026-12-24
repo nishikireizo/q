@@ -234,7 +234,8 @@ $slips = @(); if ($data) { $slips = @($data.slips) }
 function Sama($n) { $n = ([string]$n -replace '^\s*\d+\.\s*', '').Trim(); if (-not $n) { "" } elseif ($n -match '様$') { $n } else { $n + "様" } }
 function Place($h) { $h = ([string]$h).Trim(); if (-not $h) { "" } elseif ($h -match '(本社|本店|支店|営業所|センター|倉庫|工場|直送|自社|当社|店)$') { $h } else { Sama $h } }
 function SayState($s) { if ($s.state -eq "未") { "ピッキング前" } else { $s.state } }
-if ($data) {
+if ($data -and $data.say) { $msg = [string]$data.say }   # サーバーが 作った 文（名前の 読み方を 直した もの — 設定 → お知らせの 読み方・upload 242）
+elseif ($data) {
   $msg = "出庫お知らせです。まだ 出庫済みに なって いない 伝票が " + $slips.Count + "件 あります。"
   $k = 0
   foreach ($s in $slips) {
