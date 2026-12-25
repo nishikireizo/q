@@ -15,7 +15,15 @@
   Remove-Item $t -ErrorAction SilentlyContinue
   $err = $null; $null = [Management.Automation.Language.Parser]::ParseInput($s, [ref]$null, [ref]$err)
   if (@($err).Count -or -not $s.Contains("api=alert") -or -not $s.Contains($d) -or -not $s.Contains($k)) { Write-Host "  ダウンロードが おかしい — 止めます（何も 変えて いません）"; return }
+  # 音の プログラム（upload 253 から 一緒に）— キーは 入って いない
+  $t2 = Join-Path $inst "shukko_sound.new.ps1"; $p2 = Join-Path $inst "shukko_sound.ps1"
+  Invoke-WebRequest -UseBasicParsing -Uri ("https://nishikireizo.github.io/q/alert/shukko_sound.ps1?nc=" + (Get-Random)) -OutFile $t2
+  $s2 = [IO.File]::ReadAllText($t2, [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
+  Remove-Item $t2 -ErrorAction SilentlyContinue
+  $err = $null; $null = [Management.Automation.Language.Parser]::ParseInput($s2, [ref]$null, [ref]$err)
+  if (@($err).Count -or -not $s2.Contains("SpeechSynthesizer")) { Write-Host "  ダウンロードが おかしい — 止めます（何も 変えて いません）"; return }
   Copy-Item $p (Join-Path $inst "shukko_alert.old.ps1") -Force
+  [IO.File]::WriteAllText($p2, $s2, (New-Object Text.UTF8Encoding $true))
   [IO.File]::WriteAllText($p, $s, (New-Object Text.UTF8Encoding $true))
   Write-Host "  OK — 出庫お知らせ を 新しく しました（前の 物 = shukko_alert.old.ps1）"
 }

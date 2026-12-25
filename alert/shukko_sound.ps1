@@ -19,6 +19,7 @@ $start = Get-Date
 while ($true) {
   if ($Parent -and -not (Get-Process -Id $Parent -ErrorAction SilentlyContinue)) { exit 0 }
   $t0 = Get-Date
+  try { $now = [IO.File]::ReadAllText($MsgFile, [Text.Encoding]::UTF8); if ($now.Trim()) { $msg = $now } } catch {}   # 窓が 新しい 文に 書きかえる（upload 253）
   try {
     if ($jaOk) {
       $pb = New-Object System.Speech.Synthesis.PromptBuilder ([System.Globalization.CultureInfo]::GetCultureInfo("ja-JP"))

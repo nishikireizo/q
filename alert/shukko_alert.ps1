@@ -3,6 +3,7 @@
 #   サーバー（Apps Script api=alert）に まだ 🚚 出庫済み で ない 伝票を 聞く → あれば 窓（案 B — 残りの 行まで）。
 #   窓は ログインしている 全部の PC に 出る。音（チャイム ＋ 声）は 1台だけ — 順番は サーバーの ALERT_ORDER（1番 → 2番 → 3番）。
 #   前の PC が 1分 来ない（電源 OFF・ネット なし）・音が 出せない → 次の PC。どこかで OK → 全部の 音が 止まる。
+#   開いている 間も 今の 伝票（45秒ごと）— 出庫済みに なった 伝票は 消え、全部 済んだら 音も 窓も 終わる（2026-12-25・upload 253）。
 #   この PC の 番 = role.txt（サーバーの ALERT_ORDER の id か other）— install.txt / setup.ps1 -Role で 決める。
 #   試す: powershell -ExecutionPolicy Bypass -File shukko_alert.ps1 -Test
 param([string]$When = "1615", [switch]$Test, [switch]$Silent, [string]$Role = "", [string]$Tid = "", [string]$Api = "", [switch]$Watch, [switch]$Broadcast)
@@ -214,11 +215,25 @@ if ($Watch) {
 }
 
 # ── 聞く（hello — 伝票 ＋ 音の 番）──
+#   Google の 答えが 遅い 日が ある（前は 40秒 待って 10秒 休んで もう一度 = 1分 近く 遅れた）
+#   → 12秒 来なければ もう 1つ 聞く（4つ まで・同時に）。一番 早い 答えを 使う（upload 253）
+[Net.ServicePointManager]::DefaultConnectionLimit = 8
+function NewWc { $w = New-Object Net.WebClient; $w.Encoding = [Text.Encoding]::UTF8; $w }
 $data = $null; $err = ""; $st0 = $null
-for ($i = 0; $i -lt 2 -and -not $data; $i++) {   # 2回 まで（約 1分半）
-  try { $j = GetJson ($Base + "&act=hello") 40; if ($j.ok) { $data = $j; $st0 = $j.st } else { $err = [string]$j.error } }
-  catch { $err = $_.Exception.Message; if ($i -lt 1) { Start-Sleep -Seconds 10 } }
+$asks = New-Object Collections.ArrayList; $ask0 = Get-Date; $askNext = 0; $asked = 0
+while (-not $data -and ((Get-Date) - $ask0).TotalSeconds -lt 90) {
+  $sec = ((Get-Date) - $ask0).TotalSeconds
+  if ($asked -lt 4 -and $sec -ge $askNext) { $asked++; $askNext = $sec + 12; try { [void]$asks.Add((NewWc).DownloadStringTaskAsync($Base + "&act=hello")) } catch { $err = $_.Exception.Message } }
+  foreach ($q in @($asks)) {
+    if ($data -or -not $q.IsCompleted) { continue }
+    $asks.Remove($q); $j = $null
+    if ($q.IsFaulted -or $q.IsCanceled) { $err = if ($q.Exception) { $q.Exception.GetBaseException().Message } else { "止まりました" } }
+    else { try { $j = $q.Result | ConvertFrom-Json } catch { $err = $_.Exception.Message } }
+    if ($j -and $j.ok) { $data = $j; $st0 = $j.st } else { if ($j) { $err = [string]$j.error }; $askNext = [Math]::Min($askNext, $sec + 3) }   # だめ → 3秒後に もう 1つ
+  }
+  if (-not $data) { if ($asked -ge 4 -and $asks.Count -eq 0) { break }; Start-Sleep -Milliseconds 200 }
 }
+if ($data) { Log ($When + " answer after " + [int]((Get-Date) - $ask0).TotalSeconds + "s (" + $asked + " asked)") }
 if ($Test) {
   function It($l, $i, $n, $q, $o) { [pscustomobject]@{ loc = $l; id = $i; name = $n; qty = $q; ok = $o } }
   $data = [pscustomobject]@{ ok = $true; when = $When; st = $st0; slips = @(
@@ -234,8 +249,8 @@ $slips = @(); if ($data) { $slips = @($data.slips) }
 function Sama($n) { $n = ([string]$n -replace '^\s*\d+\.\s*', '').Trim(); if (-not $n) { "" } elseif ($n -match '様$') { $n } else { $n + "様" } }
 function Place($h) { $h = ([string]$h).Trim(); if (-not $h) { "" } elseif ($h -match '(本社|本店|支店|営業所|センター|倉庫|工場|直送|自社|当社|店)$') { $h } else { Sama $h } }
 function SayState($s) { if ($s.state -eq "未") { "ピッキング前" } else { $s.state } }
-if ($data -and $data.say) { $msg = [string]$data.say }   # サーバーが 作った 文（名前の 読み方を 直した もの — 設定 → お知らせの 読み方・upload 242）
-elseif ($data) {
+function SayText($data, $slips) {
+  if ($data.say) { return [string]$data.say }   # サーバーが 作った 文（名前の 読み方を 直した もの — 設定 → お知らせの 読み方・upload 242）
   $msg = "出庫お知らせです。まだ 出庫済みに なって いない 伝票が " + $slips.Count + "件 あります。"
   $k = 0
   foreach ($s in $slips) {
@@ -247,13 +262,16 @@ elseif ($data) {
     $msg += ($parts -join "、") + "。"; $k++
   }
   if ($slips.Count -gt 6) { $msg += "ほか " + ($slips.Count - 6) + "件。" }
-} else { $msg = "出庫お知らせを 読めませんでした。出庫一覧を 確かめて ください。" }
+  return $msg
+}
+$msg = if ($data) { SayText $data $slips } else { "出庫お知らせを 読めませんでした。出庫一覧を 確かめて ください。" }
 if ($Broadcast) { $msg = "これは テストです。" + $msg }
 
 # ── 窓（案 B）— システムと 同じ 色と 形（空色の 背景・白い カード・深い 緑・からし・さんご色）──
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 function X($t) { [Security.SecurityElement]::Escape([string]$t) }
 $font = "Noto Sans JP, Yu Gothic UI, Meiryo"
+function RowsXaml($slips) {
 $rows = ""; $i = 0
 foreach ($s in $slips) {
   $pill = if ($s.state -eq "積み込み待ち") { "#E3F0FA|#1D5F8A|#9CC6E6|積み込み待ち" } elseif ($s.state -eq "ピッキング中") { "#FBF1D4|#7A5A00|#E0B038|ピッキング中 " + $s.done + "/" + $s.lines } else { "#F1F8FC|#6E8A84|#CFE3EC|ピッキング前" }
@@ -291,6 +309,9 @@ foreach ($s in $slips) {
 "@
   $i++
 }
+return $rows
+}
+$rows = if ($data) { RowsXaml $slips } else { "" }
 if (-not $data) { $rows = "<TextBlock Margin=`"16`" Text=`"$(X ('読めませんでした: ' + $err))`" FontSize=`"15`" Foreground=`"#A9563F`" TextWrapping=`"Wrap`"/>" }
 $title = if ($Broadcast) { "出庫お知らせ（テスト）" } else { "出庫お知らせ" }
 $when2 = if ($Broadcast) { "テスト" } elseif ($When -eq "1530") { "15:30" } else { "16:15" }
@@ -310,10 +331,10 @@ $xaml = @"
      <StackPanel><TextBlock Text="$title" FontSize="24" FontWeight="Bold" Foreground="#2F6B57"/>
       <TextBlock Text="ニシキ冷蔵 · 出庫一覧" FontSize="12" Foreground="#6E8A84"/></StackPanel>
     </DockPanel></Border>
-   <Border Background="#F9EBE5" BorderBrush="#E6B8A8" BorderThickness="1" CornerRadius="14" Padding="16,12" Margin="0,10,0,0">
-    <TextBlock FontSize="17" FontWeight="Bold" Foreground="#A9563F" TextWrapping="Wrap">⚠ まだ 出庫済みに なって いない 伝票 $($slips.Count) 件<Run FontSize="13" FontWeight="Normal" Text="　（$why）"/></TextBlock></Border>
+   <Border x:Name="WarnBox" Background="#F9EBE5" BorderBrush="#E6B8A8" BorderThickness="1" CornerRadius="14" Padding="16,12" Margin="0,10,0,0">
+    <TextBlock x:Name="Warn" FontSize="17" FontWeight="Bold" Foreground="#A9563F" TextWrapping="Wrap"><Run x:Name="Cnt" Text="⚠ まだ 出庫済みに なって いない 伝票 $($slips.Count) 件"/><Run x:Name="Why" FontSize="13" FontWeight="Normal" Text="　（$why）"/></TextBlock></Border>
    <Border Background="White" CornerRadius="14" BorderBrush="#CFE3EC" BorderThickness="1" Margin="0,10,0,0">
-    <ScrollViewer MaxHeight="$maxH" VerticalScrollBarVisibility="Auto"><StackPanel>$rows</StackPanel></ScrollViewer></Border>
+    <ScrollViewer x:Name="List" MaxHeight="$maxH" VerticalScrollBarVisibility="Auto"><StackPanel>$rows</StackPanel></ScrollViewer></Border>
    <Button x:Name="OkBtn" Height="58" Margin="0,14,0,0" Cursor="Hand">
     <Button.Template><ControlTemplate TargetType="Button"><Border x:Name="b" Background="#2F6B57" CornerRadius="14">
       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -325,6 +346,7 @@ $xaml = @"
 "@
 $f = [Windows.Markup.XamlReader]::Parse($xaml)
 $ok = $f.FindName("OkBtn"); $okTxt = $f.FindName("OkTxt"); $foot = $f.FindName("Foot")
+$list = $f.FindName("List"); $cnt = $f.FindName("Cnt"); $whyRun = $f.FindName("Why"); $warn = $f.FindName("Warn"); $warnBox = $f.FindName("WarnBox")
 $f.Add_MouseLeftButtonDown({ try { $f.DragMove() } catch {} })
 
 # ── 音 — 別の 小さな プロセス（shukko_sound.ps1）。止める = そのプロセスを 終わらせる（すぐ 静かに なる）──
@@ -393,13 +415,42 @@ function Apply($st) {
   if ($st.play) { StartSound } elseif ($script:child -or $script:ducked) { StopSound }
   $foot.Text = if ($st.sound) { "音: " + $st.sound + " の PC" + $(if ($st.play) { "（この PC）" } else { "" }) + " — OK を 押すまで 1分ごとに チャイムと 声" } else { "音: 順番を 待っています" }
 }
-function NewWc { $w = New-Object Net.WebClient; $w.Encoding = [Text.Encoding]::UTF8; $w }
 function SendAsync($act) { try { $null = (NewWc).DownloadStringTaskAsync($Base + "&act=" + $act) } catch {} }
+
+# ── 開いている 間も 今の 伝票に する（45秒ごと・upload 253）── 音の 番の 確認（poll・15秒ごと）とは 別に 聞く
+#   出庫済みに なった 伝票は 消える。声の 文も 新しく（音の プロセスが 次の 回に 読む）。全部 済んだら 音を 止めて 窓も 閉じる
+$ListSec = 45
+$script:have = [bool]$data; $script:pendL = $null; $script:lastList = $(if ($data) { Get-Date } else { (Get-Date).AddSeconds(-35) }); $script:allDone = $null
+$script:shown = $(if ($data) { ConvertTo-Json @($slips) -Depth 6 -Compress } else { "" })
+function ShowList($j) {
+  $n = @(); if ($j.slips) { $n = @($j.slips) }
+  if ($n.Count -eq 0) { AllDone; return }
+  $k = ConvertTo-Json $n -Depth 6 -Compress
+  $script:have = $true
+  if ($k -eq $script:shown) { return }
+  $script:shown = $k; $y = $list.VerticalOffset
+  $list.Content = [Windows.Markup.XamlReader]::Parse('<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">' + (RowsXaml $n) + '</StackPanel>')
+  $list.ScrollToVerticalOffset($y)
+  $cnt.Text = "⚠ まだ 出庫済みに なって いない 伝票 " + $n.Count + " 件"
+  try { [IO.File]::WriteAllText($MsgFile, (SayText $j $n), (New-Object Text.UTF8Encoding $true)) } catch {}
+  Log ($When + " list: " + $n.Count + " slips")
+}
+function AllDone {
+  if ($script:allDone) { return }
+  $script:allDone = Get-Date
+  StopSound
+  $bc = New-Object Windows.Media.BrushConverter
+  $list.Content = [Windows.Markup.XamlReader]::Parse('<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="16,20" FontSize="17" FontWeight="Bold" Foreground="#2F6B57" HorizontalAlignment="Center" Text="のこりの 伝票は ありません"/>')
+  $cnt.Text = "✓ 全部 出庫済みに なりました"; $whyRun.Text = ""; $warn.Foreground = $bc.ConvertFromString("#2F6B57"); $warnBox.Background = $bc.ConvertFromString("#E6F4EE"); $warnBox.BorderBrush = $bc.ConvertFromString("#B9DCD2")
+  $okTxt.Text = "閉じる"; $foot.Text = "この 窓は 自動で 閉じます"
+  Log ($When + " all shipped - window closes")
+}
 
 $started = Get-Date; $script:pend = $null; $script:lastPoll = Get-Date; $script:lastOk = Get-Date
 $tick = New-Object System.Windows.Threading.DispatcherTimer; $tick.Interval = [TimeSpan]::FromSeconds(1)
 $tick.Add_Tick({
   try {
+    if ($script:allDone) { if (((Get-Date) - $script:allDone).TotalSeconds -ge 8) { $tick.Stop(); $f.Close() }; return }
     if ($script:child -and $script:child.HasExited) {
       $code = $script:child.ExitCode; $script:child = $null; DuckEnd
       if ($code -eq 3) { $script:failed = $true; Log ($When + " sound failed, next PC"); SendAsync "fail"; $foot.Text = "この PC は 音が 出せません — 次の PC に まかせます" }
@@ -409,23 +460,32 @@ $tick.Add_Tick({
       $t = $script:pend; $script:pend = $null
       if (-not $t.IsFaulted) { $script:lastOk = Get-Date; $j = $t.Result | ConvertFrom-Json; if ($j.ok) { Apply $j.st } }
     }
-    if (-not $script:pend -and -not $script:acked -and ((Get-Date) - $script:lastPoll).TotalSeconds -ge $PollSec) {
+    if ($script:pendL -and $script:pendL.IsCompleted) {
+      $t = $script:pendL; $script:pendL = $null
+      if (-not $t.IsFaulted -and -not $t.IsCanceled) { $j = $t.Result | ConvertFrom-Json; if ($j.ok) { ShowList $j; if ($script:allDone) { return } } }
+    }
+    if ($script:pendL -and ((Get-Date) - $script:lastList).TotalSeconds -gt 90) { $script:pendL = $null }   # 答えが 来ない → 次の 回に
+    if (-not $Test -and -not $Broadcast -and -not $script:pendL -and ((Get-Date) - $script:lastList).TotalSeconds -ge $ListSec) {
+      $script:lastList = Get-Date; $script:pendL = (NewWc).DownloadStringTaskAsync($Base + "&act=hello")
+    }
+    $late = ((Get-Date) - $started).TotalMinutes -ge $MaxMin + 1   # 音は 30分まで。一覧は 窓が 開いている 間（18:00 まで）
+    if (-not $script:pend -and $script:have -and -not $late -and -not $script:acked -and ((Get-Date) - $script:lastPoll).TotalSeconds -ge $PollSec) {
       $script:lastPoll = Get-Date; $script:pend = (NewWc).DownloadStringTaskAsync($Base + "&act=poll")
     }
     if ($script:child -and ((Get-Date) - $script:lastOk).TotalSeconds -gt 60) { StopSound }   # サーバーに 届かない → 次の PC に まかせる
     if ($script:duckWait -and (Get-Date) -ge $script:duckWait) { StartSound }   # ② の 1.5秒 が 過ぎた → ③ 音量 → ④ チャイム
     DuckRefresh
-    if (((Get-Date) - $started).TotalMinutes -ge $MaxMin + 1) { $tick.Stop() }
+    if ($late -and ($Test -or $Broadcast -or (Get-Date).Hour -ge 18)) { $tick.Stop() }
   } catch { Log ("tick error: " + $_.Exception.Message) }
 })
 $ok.Add_Click({
   StopSound
   try { Log ($When + " OK pressed after " + [int](((Get-Date) - $started).TotalSeconds) + "s") } catch {}
-  if ($data -and -not $script:acked) { $f.Hide(); try { $null = GetJson ($Base + "&act=ok") 25; Log ($When + " OK shared") } catch { Log ("OK send failed: " + $_.Exception.Message) } }
+  if ($script:have -and -not $script:acked -and -not $script:allDone) { $f.Hide(); try { $null = GetJson ($Base + "&act=ok") 25; Log ($When + " OK shared") } catch { Log ("OK send failed: " + $_.Exception.Message) } }
   try { Remove-Item $MsgFile -ErrorAction SilentlyContinue } catch {}
   [System.Diagnostics.Process]::GetCurrentProcess().Kill()
 })
-$f.Add_ContentRendered({ $f.Activate() | Out-Null; if ($data) { Apply $st0; $tick.Start() } })
-$f.Add_Closed({ StopSound; [System.Diagnostics.Process]::GetCurrentProcess().Kill() })
+$f.Add_ContentRendered({ $f.Activate() | Out-Null; if ($data) { Apply $st0 }; $tick.Start() })
+$f.Add_Closed({ StopSound; try { Remove-Item $MsgFile -ErrorAction SilentlyContinue } catch {}; [System.Diagnostics.Process]::GetCurrentProcess().Kill() })
 Log ($When + " alert: " + $slips.Count + " slips" + $(if ($Test) { " (test " + $Tid + ")" } else { "" }))
 [void]$f.ShowDialog()
