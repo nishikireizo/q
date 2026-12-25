@@ -467,17 +467,28 @@
   .lbl-page .lcw { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .lbl-page .lc { font-weight: 600; letter-spacing: .12em; text-align: center; line-height: 1; white-space: nowrap; }
   .lbl-page .lr { height: 3px; background: #000; margin: 11px 0; flex-shrink: 0; }
-  .lbl-page .lpr { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
+  .lbl-page .lpr { flex: 1; display: flex; align-items: center; justify-content: center; overflow: visible; clip-path: inset(0 0 -11px 0); min-height: 0; }   /* 下の 11px = g・y の しっぽ */
   .lbl-page .lp { font-weight: 700; text-align: center; line-height: 1.12; width: 100%; }
   .lbl-page .lb { display: flex; justify-content: space-between; align-items: flex-end; flex-shrink: 0; }
   .lbl-page .lbn { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 2%; flex-shrink: 0; }
-  .lbl-page .ldt { font-weight: 600; color: #444; line-height: 1.2; font-size: 45px; }
-  .lbl-page .ly { font-weight: 600; color: #000; font-size: 57px; }
-  .lbl-page .lbig, .lbl-page .lnum { font-weight: 700; line-height: .85; font-size: 204px; }
-  .lbl-page .lunit { font-weight: 700; font-size: 57px; }
+  .lbl-page .ldt { font-weight: 600; color: #444; line-height: 1.2; font-size: 35px; }
+  .lbl-page .ly { font-weight: 600; color: #000; font-size: 46px; }
+  .lbl-page .lbig, .lbl-page .lnum { font-weight: 700; line-height: .85; font-size: 172px; }
+  .lbl-page .lunit { font-weight: 700; font-size: 46px; }
+  .lbl-page .lno { position: absolute; right: 0; bottom: calc(100% + 5.8px); font-size: 46px; font-weight: 600; line-height: 1; white-space: nowrap; }   /* 貨物番号（PC の ラベルと 同じ・2026-12-26） */
+  .lbl-page .lno i { margin-right: .35em; font-size: 35px; font-style: normal; color: #444; }
+  .lbl-page .lbn .lno { position: static; margin-top: 3px; }   /* 55：入庫の 年の 下 */
+  .lbl-page .lbn .lno i { display: block; margin: 0; font-size: 27px; line-height: 1.1; }
   .lbl-page .lq { flex-shrink: 0; width: 90px; height: 90px; }
   .lbl-page .lq img { width: 100%; height: 100%; display: block; }
-  .lbl-page .lt .lq { margin-right: 38px; }
+  .lbl-page .lk { box-sizing: border-box; width: 113px; height: 70px; border: 1px solid #000; }   /* 確認印 — 30 × 18.5mm（名前の印 2つ分） */
+  .lbl-page .lk b { display: block; border-bottom: 1px solid #000; font-size: 13px; font-weight: 400; line-height: 17px; letter-spacing: .3em; text-indent: .3em; text-align: center; }
+  .lbl-page .lqk { flex: none; width: 113px; margin-left: 15px; display: flex; flex-direction: column; align-items: center; }   /* ふつう：QR の下 */
+  .lbl-page .lqk .lk { margin-top: 8px; }
+  .lbl-page .lq { position: relative; }
+  .lbl-page .lb.i .lq { margin-left: 8px; }   /* いりこ：QR の上。数量が 4けたでも 枠に付かないように */
+  .lbl-page .lq .lk { position: absolute; right: 0; bottom: 98px; }
+  .lbl-page .lq .lk.l { right: 105px; bottom: auto; top: 10px; }   /* 55：QR の左 */
   #lblOut { display: none; }
   @media print {
     @page { size: A4 landscape; margin: 0; }   /* 余白 0 = ブラウザの ヘッダー・フッター（アドレス・日付）を 出さない */
@@ -2628,6 +2639,19 @@
     if (n) p.orig = { n: n, loc: loc }; else p.gone = true;
     p.pre = false;
   }
+  function nyQU(q) { return "n" + String(q.v).replace(/\D/g, ""); }
+  function nyQItem(q) { return { u: nyQU(q), api: "nyuko", act: "pal", client: q.c, id: q.id, day: q.day, no: q.no, n: q.n, loc: q.loc }; }
+  function nyQGot(j) {   // 画面が 消える 時に 送った 分（qBye）が 届いた
+    var ok = {}, had = nyQ.length;
+    (j.done || []).forEach(function (u) { ok[u] = 1; });
+    nyQ = nyQ.filter(function (q) {
+      if (!ok[nyQU(q)]) return true;
+      nyQDone = nyQDone.filter(function (x) { return x.k !== q.k; }); q.sent = Date.now(); nyQDone.push(q);
+      return false;
+    });
+    if (nyQ.length !== had) { nyQSave(); nyQs.fails = 0; nyQs.err = ""; nyQs.wait = 0; nyQs.sentAt = Date.now(); nyRender(); }
+    (j.ny || []).forEach(function (x) { beep(false); showPop("warn", "", "パレット は 送りました が 在庫管理 の 場所 を 書けません でした: " + x.locError); });
+  }
   function nyQLater(ms) { clearTimeout(nyQs.timer); nyQs.timer = setTimeout(function () { nyQs.wait = 0; nyQRun(); }, Math.max(500, ms)); }
   function nyQRun() {
     if (nyQs.busy && Date.now() - nyQs.at > 40000) nyQs.busy = false;   // 返事 が 来ない まま — もう一度
@@ -3011,11 +3035,12 @@
   //  ・伝票の ロットより 古い ロットが 在庫に ある（先入れ先出し）→ 黄色で 知らせる だけ（✓ は つく）。
   //  ・一覧で ラベルを 読むと、その 品番が 入った 伝票が 開く。
   //  ・✓ は サーバー（シート「ピッキング記録」）に 送る → ほかの スマホ・PC でも 見える（20秒ごとに 読み直す）。
-  //    電波が 無い 時は この 端末に 貯めて あとで 送る（未送信 n）。
+  //    電波が 無い 時は この 端末に 貯めて あとで 送る（電波 待ち n）。
   var PQ_KEY = "nishiki_scan_pickq";
   var pk = { date: dayStr(new Date()), slips: null, loadedDate: "", loading: false, err: "", open: "", msg: null, seq: 0,
              server: {}, serverDate: "", sending: false, timer: null, ver: 0 };
   var pickQ = (lsJson(PQ_KEY) || []).filter(function (q) { return Date.now() - q.at < 7 * 864e5; });
+  pickQ.forEach(function (q) { if (!q.u) q.u = qId(); });   // u = 1件ごとの 番号（2026-12-26）
   var WD = "日月火水木金土";
   function dayStr(d) { return d.getFullYear() + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + ("0" + d.getDate()).slice(-2); }
   function dayShift(s, n) { var a = s.split("/"); return dayStr(new Date(+a[0], a[1] - 1, +a[2] + n)); }
@@ -3171,45 +3196,123 @@
       clearInterval(pk.waitTmr); pk.waitTmr = 0; slipsApply(pk.wait);
     }, 1500);
   }
-  // 貯めた ✓ を 順に 送る（2026-12-02: 🚚 が 届かず 15:30・16:15 の お知らせが 出ていた）
-  //   25秒で 時間切れ → 5・10・20・30秒 あとに 送り直す。返事が 来ないまま 40秒 → やり直す。
-  //   Google の 一時的な エラーも 送り直す（6回まで）。データが ちがう 時だけ すぐ やめる。
-  var qTry = 0, qTmr = 0, qSid = 0;
+  // 貯めた ✓・🚚・パレットを 送る（2026-12-26 — 電話を ロックしても 全部 届く）
+  //   ・押したら すぐ、まだ 届いて いない もの ぜんぶを 1回で 送る。前の 返事は 待たない（同時に 2つ まで）
+  //   ・画面が 消える 時（ロック・ほかの アプリへ）は 残り ぜんぶを もう 1回（qBye）— 画面が 消えた 後も 届く 送り方
+  //   ・1件ごとに 番号 u — 2回 届いても サーバーは 1回だけ 書く
+  //   ・25秒で 時間切れ。だめな 時は 2・5・10・20・30秒 後に また 送る。届くまで 消さない（データが ちがう ものだけ やめる）
+  //   ・サーバーが 前の 版（api が ちがいます）の 時は 1件ずつ = 前の 送り方（flushOne）
+  var qTry = 0, qTmr = 0, qFly = 0, qEp = 0, qAir = {}, qOne = false, qSeen = {}, qSlowTmr = 0, qByeAt = 0, qByeSig = "", qWakeAt = Date.now();
+  function qId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function qItem(q) {
+    var o = { u: q.u, api: q.pal ? "pal" : "pick", date: q.date, key: q.key, client: q.c, id: q.id, ago: Math.max(0, Date.now() - q.at) };
+    if (q.pal) o.pals = q.pals || []; else { o.on = !!q.on; o.hand = !!q.hand; }
+    return o;
+  }
   function qLater() {
     clearTimeout(qTmr); qTmr = 0;
-    if (!pickQ.length) return;
-    qTmr = setTimeout(function () { qTmr = 0; if (!document.hidden) flushQ(); else qLater(); }, Math.min(30000, 5000 * Math.pow(2, Math.min(qTry - 1, 3))));
+    if (!pickQ.length || (document.hidden && qTry > 8)) return;   // 画面が 消えて いる 間は 数回だけ（電池）— 戻った 時に また 送る
+    qTmr = setTimeout(function () { qTmr = 0; flushQ(); }, [2000, 5000, 10000, 20000, 30000][Math.min(Math.max(qTry, 1), 5) - 1]);
   }
   function qBad(e) { return /伝票・品番が ありません|日付が ちがいます/.test(String((e && e.message) || "")); }
+  function qSlow() { return !!pickQ.length && !document.hidden && (qTry > 1 || Date.now() - Math.max(pickQ[0].at, qWakeAt) > 15000); }   // ふつうは 数秒で 届く — その 間は 何も 出さない
+  function qWait(d, s) { return d && d.wait && qSlow() ? s + "電波 待ち" : ""; }
+  function qStart(list) { qFly++; pk.sending = true; list.forEach(function (q) { qAir[q.u] = (qAir[q.u] || 0) + 1; }); }
+  function qEnd(ep, list) {
+    if (ep !== qEp) return;
+    qFly = Math.max(0, qFly - 1); pk.sending = qFly > 0;
+    list.forEach(function (q) { if (qAir[q.u] > 1) qAir[q.u]--; else delete qAir[q.u]; });
+  }
   function flushQ() {
     nyQRun();   // 入庫 の パレット も（2026-12-22）
-    if (pk.sending && Date.now() - (pk.sendAt || 0) > 40000) pk.sending = false;   // 返事が 来ない まま — もう一度
-    if (pk.sending || !pickQ.length || !token) return;
-    var q = pickQ[0], sid = ++qSid;
-    pk.sending = true; pk.sendAt = Date.now();
+    if (!pickQ.length || !token) return;
+    if (qOne) { flushOne(); return; }
+    if (qFly >= 2 || !pickQ.some(function (q) { return !qAir[q.u]; })) return;   // もう 全部 送って いる 途中
+    var list = pickQ.slice(0, 100), ep = qEp;
+    qStart(list);
+    apiPost({ api: "many", items: list.map(qItem) }, 25000).then(function (j) {
+      qEnd(ep, list); qTry = 0; clearTimeout(qTmr); qTmr = 0;
+      qGot(j); flushQ();
+    }, function (e) {
+      qEnd(ep, list);
+      if (e && e.auth) { renderPick(); return; }
+      if (e && e.final && /api が ちがいます/.test(e.message)) { qOne = true; flushQ(); return; }
+      if (ep !== qEp) return;   // 画面が 消えて いた 間の もの — もう 送り直した
+      qTry++; renderPick(); qLater();
+    });
+  }
+  function qGot(j) {   // 届いた ものを 列から 消して、伝票の ✓ を 新しく する
+    var ok = {}, no = {}, at = Number(j.at) || 0;
+    (j.done || []).forEach(function (u) { ok[u] = 1; });
+    (j.bad || []).forEach(function (x) { no[x.u] = x.error || "?"; });
+    var out = pickQ.filter(function (q) { return no[q.u]; });
+    pickQ = pickQ.filter(function (q) { return !ok[q.u] && !no[q.u]; }); saveQ(); pk.ver++;
+    Object.keys(j.picks || {}).forEach(function (d) {
+      Object.keys(j.picks[d]).forEach(function (k) {
+        if (at < (qSeen[d + "|" + k] || 0)) return;   // 遅れて 着いた 古い 返事
+        qSeen[d + "|" + k] = at;
+        if (d === pk.date && pk.serverDate === pk.date) pk.server[k] = j.picks[d][k] || {};
+        if (!pickQ.some(function (q) { return q.pal && q.date === d && q.key === k; })) palFromKey(d, k, ((j.pals || {})[d] || {})[k] || {});
+      });
+    });
+    nyQGot(j);
+    out.forEach(function (q) { pickMsg("bad", q.c + "-" + q.id, "送れませんでした: " + no[q.u]); });
+    renderPick();
+  }
+  function flushOne() {   // 前の サーバー — 1件ずつ、返事を 待って
+    if (qFly) return;
+    var q = pickQ[0], ep = qEp;
+    qStart([q]);
     (q.pal ? apiPost({ api: "pal", date: q.date, key: q.key, client: q.c, id: q.id, pals: q.pals || [] }, 25000)
            : apiPost({ api: "pick", date: q.date, key: q.key, client: q.c, id: q.id, on: q.on, hand: q.hand }, 25000))
       .then(function (j) {
-        if (sid !== qSid) return;   // やり直した 後の 古い 返事
-        qTry = 0; clearTimeout(qTmr); qTmr = 0;
-        pickQ.shift(); saveQ(); pk.ver++;
+        qEnd(ep, [q]); qTry = 0; clearTimeout(qTmr); qTmr = 0;
+        pickQ = pickQ.filter(function (x) { return x.u !== q.u; }); saveQ(); pk.ver++;
         if (q.pal) { if (j.pals && !pickQ.some(function (x) { return x.pal && x.key === q.key; })) palFromKey(q.date, q.key, j.pals); }
         else if (q.date === pk.date && pk.serverDate === pk.date) pk.server[q.key] = j.lines || {};
-        pk.sending = false; renderPick(); flushQ();
-      })
-      .catch(function (e) {
-        if (sid !== qSid) return;
-        pk.sending = false;
+        renderPick(); flushQ();
+      }, function (e) {
+        qEnd(ep, [q]);
         if (e && e.auth) { renderPick(); return; }
+        if (ep !== qEp) return;
         qTry++;
-        if (e && e.final && (qBad(e) || qTry >= 6)) { qTry = 0; pickQ.shift(); saveQ(); pickMsg("bad", q.c + "-" + q.id, "送れませんでした: " + e.message); renderPick(); flushQ(); }
-        else { renderPick(); qLater(); }   // 電波・時間切れ・Google の 一時的な エラー — 少し あとに また 送る
+        if (e && e.final && (qBad(e) || qTry >= 6)) { qTry = 0; pickQ = pickQ.filter(function (x) { return x.u !== q.u; }); saveQ(); pickMsg("bad", q.c + "-" + q.id, "送れませんでした: " + e.message); renderPick(); flushQ(); }
+        else { renderPick(); qLater(); }
       });
   }
+  // 画面が 消える 直前 — 残り ぜんぶ（入庫の パレットも）を 1回で 出す。返事は 来なくても いい（戻った 時に また 送る・2回 書かれない）
+  function qBye() {
+    if (!token || qOne) return;
+    var its = pickQ.slice(0, 100).map(qItem).concat(nyQ.slice(0, 30).map(nyQItem));
+    if (!its.length) return;
+    var sig = its.map(function (x) { return x.u; }).join();
+    if (sig === qByeSig && Date.now() - qByeAt < 1500) return;   // ロックの 時は 2つの 合図が 続けて 来る ことが ある
+    qByeSig = sig; qByeAt = Date.now();
+    var body = "", blob = null;
+    for (;;) {
+      body = JSON.stringify({ api: "many", t: token, items: its }); blob = new Blob([body], { type: "text/plain" });
+      if (blob.size < 30000 || its.length < 2) break;   // この 送り方は 64KB まで（2つ 出すので 半分）
+      its = its.slice(0, Math.ceil(its.length / 2));
+    }
+    try {
+      fetch(API, { method: "POST", body: body, credentials: "omit", cache: "no-store", keepalive: true })
+        .then(function (r) { return r.text(); }).then(function (x) { var j = JSON.parse(x); if (j && j.ok) qGot(j); }).catch(function () {});
+    } catch (e) {}
+    try { if (navigator.sendBeacon) navigator.sendBeacon(API, blob); } catch (e) {}   // もう 1つの 道（どちらかが 届けば いい）
+  }
+  function qWake() {   // 画面に 戻った — 消えて いた 間の 返事は 来ないかも しれない → 残って いれば はじめから
+    qEp++; qFly = 0; qAir = {}; pk.sending = false; qTry = 0; qOne = false; clearTimeout(qTmr); qTmr = 0; qWakeAt = Date.now();
+    if (document.querySelector(".pk-q")) renderPick();
+    flushQ(); qSlowLater();
+  }
+  function qAdd(q) {   // 列に 入れて すぐ 送る
+    q.u = qId(); q.at = Date.now(); pickQ.push(q); pk.ver++; saveQ(); flushQ();
+    qSlowLater();
+  }
+  function qSlowLater() { clearTimeout(qSlowTmr); qSlowTmr = setTimeout(function () { if (qSlow()) renderPick(); }, 15500); }
   function queuePick(s, id, on, hand) {
     if (on && id !== "🚚") pkJust = { k: s.c + "|" + id, at: Date.now() };   // 一覧で その 行を 光らせる
-    pickQ.push({ date: pk.date, key: s.key, c: s.c, id: id, on: !!on, hand: !!hand, at: Date.now() }); pk.ver++;
-    saveQ(); flushQ();
+    qAdd({ date: pk.date, key: s.key, c: s.c, id: id, on: !!on, hand: !!hand });
   }
 
   function openSlip(key) {
@@ -3261,7 +3364,7 @@
     var t = function (k, num, lb, cls) { return '<button type="button" data-tab="' + k + '" class="' + (pkTab === k ? "on " : "") + (cls || "") + '"><b>' + num + "</b>" + lb + "</button>"; };
     return t("take", n.take, "① 取る", n.take ? "" : "zero") + t("load", n.load, "② 積む", n.load ? "hot" : "") + t("done", n.done, "③ 済み", "");
   }
-  function pkTopHtml() {   // お知らせ・未送信・読み込み
+  function pkTopHtml() {   // お知らせ・電波 待ち・読み込み
     return alertHtml() + qNote() + (pk.loading ? '<div class="hint">読み込み中…</div>' : pk.err ? '<div class="hint err">読めませんでした: ' + esc(pk.err) + ' <button type="button" class="link" data-pk="reload">↻ もう一度</button></div>' : "");
   }
   function pkTakeHtml(n) {
@@ -3304,7 +3407,7 @@
     return done.map(function (s) {
       var sh = shipped(s);
       return '<div class="pk-card done"><h3>' + ico("check") + esc(s.client) + (grpOf(s) ? " — " + esc(grpOf(s)) : "") + "</h3>" +
-        '<div class="cs">' + (sh.at ? hhmm(sh.at) + " 出庫" : "出庫") + (sh.by ? " ・ " + esc(sh.by) : "") + (sh.wait ? " ・ 未送信" : "") + " ・ " + s.lines.length + " 行 ・ " + esc(s.time || "") + "</div>" +
+        '<div class="cs">' + (sh.at ? hhmm(sh.at) + " 出庫" : "出庫") + (sh.by ? " ・ " + esc(sh.by) : "") + qWait(sh, " ・ ") + " ・ " + s.lines.length + " 行 ・ " + esc(s.time || "") + "</div>" +
         '<div class="crow"><button type="button" class="lnk" data-slip="' + esc(s.key) + '">伝票を 開く ›</button><button type="button" class="lnk" data-unship="' + esc(s.key) + '">取り消す</button></div></div>';
     }).join("");
   }
@@ -3335,9 +3438,10 @@
     return '<div class="pk-msg ' + m.kind + '"><span class="pk-code">' + esc(m.code) + "</span>" + esc(m.text) + "</div>";
   }
   function qNote() {   // ほかの 日の 分も 数える（前の 日の 🚚 が 残って いても 分かる）
+    if (!qSlow()) return "";   // 送って いる 途中は 出さない — 待たなくて いい
     var n = pickQ.length, other = pickQ.filter(function (q) { return q.date !== pk.date; }).length;
-    return n ? '<div class="pk-q">未送信 ' + n + (other ? "（ほかの 日 " + other + "）" : "") + " — 自動で 送り直します。届くと 消えます" +
-      ' <button type="button" class="link" data-pk="sendq">今 送る</button></div>' : "";
+    return '<div class="pk-q">電波 待ち ' + n + " 件" + (other ? "（ほかの 日 " + other + "）" : "") + " — この 電話に 保存して あります。電波が 戻ると 自動で 送ります" +
+      ' <button type="button" class="link" data-pk="sendq">今 送る</button></div>';
   }
   // 一覧の まとめ方 — GROUP_TANTOU の 得意先は 担当者ごと、ほかは 引取先ごと（2026-11-13）
   var GROUP_TANTOU = { "27": 1 };
@@ -3522,7 +3626,7 @@
           (newG ? '<div class="pk-g2"><small>' + grpLabel(s.c) + "</small>" + esc(grpOf(s) || "—") + "</div>" : "") +
           '<button type="button" class="slip' + (ok ? " done" : full ? " ldw" : "") + (s.key === pk.open ? " cur" : "") + '" data-slip="' + esc(s.key) + '">' +
           '<div class="slip-top"><span class="slip-time">' + esc(s.time || "—") + '</span><span class="slip-cl">' + esc(s.client) + "</span>" +
-            (ok ? '<span class="slip-tag sh">🚚 ' + (sh.at ? hhmm(sh.at) : "") + (sh.wait ? " 未送信" : "") + "</span>" : full ? '<span class="slip-tag ld">🚚 積み込み待ち</span>' : n ? '<span class="slip-tag">ピッキング中</span>' : "") +
+            (ok ? '<span class="slip-tag sh">🚚 ' + (sh.at ? hhmm(sh.at) : "") + qWait(sh, " ") + "</span>" : full ? '<span class="slip-tag ld">🚚 積み込み待ち</span>' : n ? '<span class="slip-tag">ピッキング中</span>' : "") +
             '<span class="slip-n' + (full ? " ok" : n ? " mid" : "") + '">' + (ok ? "✓" : n + " / " + all) + "</span></div>" +
           '<div class="slip-sub">' + esc([s.hikitori, s.unso, s.tantou].filter(Boolean).join(" · ") || "—") + " · " + all + " 行" +
             (who.names.length ? ' <span class="slip-who">' + (ok ? "✓ " : "") + esc(who.names.join("・")) + "</span>" : "") + "</div>" +
@@ -3543,7 +3647,7 @@
         '<div class="stock-pill' + (ok ? "" : n ? " low" : " zero") + '"><div class="stock-num">' + n + "/" + all + '</div><div class="stock-label">チェック</div></div>' +
       '</div><div class="pbar big"><i style="width:' + Math.round(n * 100 / all) + '%"></i></div></div>' +
       msgHtml() + qNote() +
-      (sh ? '<div class="shipped"><div>出庫 済み<small>' + (sh.at ? hhmm(sh.at) + " " : "") + esc(sh.by || "") + " が 確定" + (sh.wait ? "・未送信" : "") + '</small></div><button type="button" data-pk="unship">確定を 取り消す</button></div>'
+      (sh ? '<div class="shipped"><div>出庫 済み<small>' + (sh.at ? hhmm(sh.at) + " " : "") + esc(sh.by || "") + " が 確定" + qWait(sh, "・") + '</small></div><button type="button" data-pk="unship">確定を 取り消す</button></div>'
         : ok ? '<div class="ld"><div class="ld-t">✓ ピッキング 完了 — 積み込み待ち</div><div class="ld-s">トラックに 積んだら 押す → 出庫 確定。押すまで 出庫済みに なりません。' +
           (took ? "（" + Math.floor(took / 60) + "分" + (took % 60) + "秒）" : "") + '</div><button type="button" class="ld-btn" data-pk="ship">' + ico("truck") + 'トラックに 積んだ</button></div>' : "") +
       (sh ? "" : rowStrips(s)) +
@@ -3555,7 +3659,7 @@
           '<div class="pl-main"><div class="pl-id">' + esc(l.id) + (l.yoyaku ? ' <span class="kr-tag yy">予約</span>' : "") + "</div>" +
             '<div class="pl-name">' + esc(l.name) + "</div>" +
             '<div class="pl-in">入庫 ' + esc(inDay(l.nyukoDate) || "—") +
-              (d ? " · ✓ " + esc(d.by || "") + (d.at ? " " + hhmm(d.at) : "") + (d.hand ? "（手）" : "") + (d.wait ? " 未送信" : "") : "") + "</div>" +
+              (d ? " · ✓ " + esc(d.by || "") + (d.at ? " " + hhmm(d.at) : "") + (d.hand ? "（手）" : "") + qWait(d, " ") : "") + "</div>" +
             (pp.length ? '<div class="pl-pal">' + pp.map(function (p, i) { return "P" + (i + 1) + "：" + esc(palTxt(p)); }).join("　") + "</div>" : "") +
             (old.length && !d ? '<div class="pl-fifo">⚠ 先入れ先出し: もっと 古い ロット ' + esc(old[0].number) + "（" + esc(inDay(old[0].nyukoDate)) + " 入庫・" +
               esc(old[0].location || "場所なし") + "・在庫 " + realStock(old[0]) + "）" + (old.length > 1 ? " ほか " + (old.length - 1) : "") + "</div>" : "") +
@@ -3616,8 +3720,7 @@
     var k = palKey(s, id);
     if (list && list.length) pal[k] = list; else delete pal[k];
     palSave();
-    pickQ.push({ pal: true, date: pk.date, key: s.key, c: s.c, id: id, pals: list || [], at: Date.now() }); pk.ver++;
-    saveQ(); flushQ();
+    qAdd({ pal: true, date: pk.date, key: s.key, c: s.c, id: id, pals: list || [] });
   }
   function palClear(s, id) { if (pal[palKey(s, id)]) palSet(s, id, []); }
   function palFromKey(date, key, m) {   // サーバーの 1枚の 伝票ぶん → 置きかえ
@@ -4091,18 +4194,20 @@
     var dm = String(it.nyukoDate || "").match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
     var dy = dm ? "'" + dm[1].slice(2) : "", md = dm ? (+dm[2]) + "/" + (+dm[3]) : String(it.nyukoDate || "");
     var q0 = String(it.nyukoQty == null ? "" : it.nyukoQty).replace(/口/g, ""), qm = q0.match(/^(\d+\.?\d*)/), num = qm ? qm[1] : q0;
-    var q = '<div class="lq"><img src="' + qr + '" alt=""></div>';
-    var date = '<div class="ldt">入庫 <span class="ly">' + esc(dy) + '</span></div><div class="lbig">' + esc(md) + "</div>";
+    var q0 = '<div class="lq"><img src="' + qr + '" alt="">', ik = "<b>確認印</b></div>";
+    var q = iriko ? q0 + '<div class="lk">' + ik + "</div>" : nag ? q0 + '<div class="lk l">' + ik + "</div>" : '<div class="lqk">' + q0 + '</div><div class="lk">' + ik + "</div>";
+    var no = '<div class="lno"><i>貨物番号</i>' + esc(id) + "</div>", big = '<div class="lbig">' + esc(md) + "</div>";
+    var dt0 = '<div class="ldt">入庫 <span class="ly">' + esc(dy) + "</span></div>", date = dt0 + big;
     var qty = '<span class="lnum">' + esc(num) + '</span><span class="lunit">ヶ</span>';
     var lines = prod.split("\n").filter(function (l) { return l.length; }).map(function (l) { return esc(l).replace(/ /g, "&nbsp; "); }).join("<br>");
     var topH = (nag || iriko)
       ? '<div class="lt" style="flex:0 0 40.6%"><div class="lcw"><div class="lc">' + esc(top) + "</div></div></div>"
       : '<div class="lt"><div class="lcw"><div class="lc">' + esc(top) + "</div></div>" + q + "</div>";
     var botH = iriko
-      ? '<div class="lb"><div>' + date + '</div><div style="display:flex;align-items:flex-end;gap:27px"><div style="line-height:.85">' + qty + "</div>" + q + "</div></div>"
+      ? '<div class="lb i"><div>' + date + '</div><div style="display:flex;align-items:flex-end;gap:27px"><div style="line-height:.85;text-align:right">' + qty + "</div>" + q + "</div></div>"
       : nag
-      ? '<div class="lbn">' + date + '<div style="display:flex;justify-content:flex-end">' + q + "</div></div>"
-      : '<div class="lb"><div>' + date + '</div><div style="line-height:.85">' + qty + "</div></div>";
+      ? '<div class="lbn"><div>' + dt0 + no + "</div>" + big + '<div style="display:flex;justify-content:flex-end">' + q + "</div></div>"
+      : '<div class="lb"><div>' + date + '</div><div style="position:relative;text-align:right;line-height:.85">' + no + qty + "</div></div>";
     return topH + '<div class="lr"></div><div class="lpr"><div class="lp">' + lines + '</div></div><div class="lr"></div>' + botH;
   }
   function fitText(el, w, h) {
@@ -4187,6 +4292,11 @@
     x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
     x.setTransform(S / k, 0, 0, S / k, -pr.left * S / k, -pr.top * S / k);   // 画面の 位置で 描く
     Array.prototype.forEach.call(pg.querySelectorAll(".lr"), function (e) { var q = e.getBoundingClientRect(); x.fillStyle = "#000"; x.fillRect(q.left, q.top, q.width, q.height); });
+    Array.prototype.forEach.call(pg.querySelectorAll(".lk"), function (e) {   // 確認印の 枠
+      var q = e.getBoundingClientRect(), h = e.firstChild.getBoundingClientRect(), t = k; x.fillStyle = "#000";
+      x.fillRect(q.left, q.top, q.width, t); x.fillRect(q.left, q.bottom - t, q.width, t); x.fillRect(q.left, q.top, t, q.height); x.fillRect(q.right - t, q.top, t, q.height);
+      x.fillRect(q.left, h.bottom - t, q.width, t);
+    });
     x.imageSmoothingEnabled = false;
     Array.prototype.forEach.call(pg.querySelectorAll(".lq img"), function (e) { var q = e.getBoundingClientRect(); x.drawImage(e, q.left, q.top, q.width, q.height); });
     var tw = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT, null), node, rg = document.createRange();
@@ -4409,13 +4519,15 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) return;
     var rolled = dayRoll();
-    flushQ();   // 貯めた ✓・🚚 は どの 画面でも 送る
+    qWake();   // 貯めた ✓・🚚 は どの 画面でも 送る
     if (!rolled && mode === "shukko") { softSlips(); refreshPicks(); }
     nyWake();
   });
   window.addEventListener("pageshow", function () { flushQ(); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && ny.open) nyFlushOpen("hide"); });   // 画面 OFF・ほかの アプリ — 入れた 数 は 送る 列 へ
   window.addEventListener("pagehide", function () { if (ny.open) nyFlushOpen("hide"); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) qBye(); });   // ロック・ほかの アプリ — 残りを 全部 送る（上の nyFlushOpen の 後）
+  window.addEventListener("pagehide", qBye);
   setTimeout(function () { flushQ(); }, 2500);   // 開いた 時 — 前に 送れなかった 分
   // ほかの アプリに 行って 戻った 時: 開いていた カメラは 開き直す（動かなければ 見張りが 新しく 開く）
   document.addEventListener("visibilitychange", function () {
@@ -4514,7 +4626,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-26a";
+  var VERSION = "2026-12-26b";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
