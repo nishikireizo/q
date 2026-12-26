@@ -635,6 +635,7 @@
         <button type="button" class="tile" data-mode="shukko"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5h11V16h-11z"/><path d="M13.5 9.5h4.2l3 3.3V16h-7.2"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/></svg></span><b>出庫</b><span>ピッキング・先入れ先出し</span></button>
         <button type="button" class="tile" data-mode="nyuko"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5L12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5L12 11.5l8.5-4M12 11.5v9"/></svg></span><b>入庫</b><span>パレット・数・場所</span></button>
         <button type="button" class="tile" data-mode="lookup"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></span><b>在庫 検索</b><span>ラベルで 場所・在庫・記録</span></button>
+        <button type="button" class="tile hidden" data-mode="tenken" id="tkTile"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 5H7a1.9 1.9 0 0 0-1.9 1.9v12.2A1.9 1.9 0 0 0 7 21h10a1.9 1.9 0 0 0 1.9-1.9V6.9A1.9 1.9 0 0 0 17 5h-1.8"/><rect x="8.8" y="3" width="6.4" height="3.8" rx="1.2"/><path d="M8.7 13.6l2.4 2.4 4.4-4.9"/></svg></span><b>点検・温度</b><span id="tkSt"></span></button>
         <button type="button" class="tile soon" data-mode="tana"><span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg></span><b>棚卸</b><span>（準備中）</span></button>
       </div>
       <div class="msg" id="homeMsg" style="text-align:center"></div>
@@ -727,6 +728,9 @@
     <div class="foot"><button type="button" class="link" id="logoutBtn">この 端末の ログインを やめる</button><div class="ver" id="verLbl"></div></div>
   </div>
 </div>
+
+<!-- 日常点検 — 点検が 済むまで 全部の 上に 出る -->
+<div id="tkRoot" class="tk hidden" role="dialog" aria-modal="true" aria-labelledby="tkT"><div class="tk-h" id="tkH"></div><div class="tk-b" id="tkB"></div><div class="tk-f" id="tkF"></div></div>
 
 
 <!-- LOCPAD START — 場所の 入力（システムの loc_pad.html と 同じ。直す 時は そちらを 直して 入れ直す）-->
@@ -1646,6 +1650,118 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   }
+  /* ══ 日常点検 — フォークリフトの 点検・庫内温度（全部の 上に 出る 1枚・tenken）══
+     上 = 空色の 題・中 = 白い 行・下 = 大きい ボタン か 数字の キー。下から 0.5cm は 空ける（スキャナー）*/
+  .tk { --bg: #d7edfb; --surface-2: #f6f9fa; --border: #dce7ec; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9600; display: flex; flex-direction: column;
+        background: var(--surface); color: var(--text); -webkit-user-select: none; user-select: none; }
+  .tk button { font-family: inherit; color: var(--text); }
+  .tk-h, .tk-b, .tk-f { flex: none; }
+  .tk-h { display: flex; align-items: center; min-height: 62px; padding: 10px 8px 9px 16px; background: var(--bg); }
+  .tk.o-free .tk-h { padding-left: 4px; }
+  .tk.p-fork .tk-h { padding-top: 18px; padding-bottom: 14px; }
+  .tk.p-fork.o-free .tk-h { align-items: flex-start; } .tk.p-fork .tk-h .backbtn { margin-top: -3px; }
+  .tk-hd { flex: 1; min-width: 0; }
+  .tk-h .title { font-size: 18px; line-height: 1.35; }
+  .tk.p-fork .tk-h .title { font-size: 23px; }
+  .tk-h .sub { font-size: 13px; line-height: 1.5; }
+  .tk-ln { border: 0; background: none; padding: 12px 10px; font-size: 15px; font-weight: 500; color: var(--text-2) !important; text-decoration: underline; text-underline-offset: 3px; }
+  .tk-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .tk-f { padding: 8px 12px 42px; padding: 8px 12px calc(var(--lift) + 10px); }
+  .tk-l { min-height: 100%; }
+
+  /* 見る 所 — 行の どこを 押しても ✓ */
+  .tk-r { display: flex; align-items: center; width: 100%; min-height: 74px; padding: 10px 16px; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); text-align: left; transition: background .15s; }
+  .tk-r:active, .tk-o:active { background: var(--surface-2); transform: none; }
+  .tk-r > i, .tk-y > i { flex: none; box-sizing: border-box; width: 34px; height: 34px; margin-right: 15px; border: 2px solid var(--accent-mid); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; transition: background .15s, border-color .15s; }
+  .tk-r > i svg.ic { width: 20px; height: 20px; stroke-width: 2.8; opacity: 0; }
+  .tk-r.on > i { background: var(--accent); border-color: var(--accent); animation: pop1 .28s var(--ease); }
+  .tk-r.on > i svg.ic, .tk-y.on > i svg.ic { opacity: 1; }
+  .tk.bad .tk-r > i { border-color: var(--red-border); } .tk.bad .tk-r.on > i { background: var(--red); border-color: var(--red); }
+  .tk-r span { min-width: 0; }
+  .tk-r b { display: block; font-size: 18px; font-weight: 500; line-height: 1.35; }
+  .tk-r small { display: block; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+  .tk.bad .tk-r { min-height: 62px; }
+  .tk-m { padding: 14px 16px; }
+  .tk-m input { -webkit-user-select: text; user-select: text; }
+
+  /* 下の ボタン */
+  .tk-go { display: block; width: 100%; height: 58px; padding: 0 10px; border: 0; border-radius: 14px; background: var(--accent); color: #fff !important; font-size: 18px; font-weight: 700; transition: background .2s; }
+  .tk-go small { margin-left: 12px; font-size: 13px; font-weight: 400; }
+  .tk-go:disabled { background: var(--accent-bg); color: #6f9385 !important; cursor: default; }
+  .tk-go.ng { background: var(--red); } .tk-go.ng:disabled { background: var(--red-bg); color: #b98a7f !important; }
+  .tk-go.se { background: var(--surface-2); color: var(--text) !important; border: 1px solid var(--line); }
+  .tk-ls { display: flex; justify-content: center; margin-top: 4px; }
+  .tk-ls button { border: 0; background: none; padding: 11px 14px; font-size: 14px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+  .tk-by { padding: 2px 0 4px; text-align: center; font-size: 12px; color: var(--text-2); }
+  .tk-er { padding: 6px 4px 8px; text-align: center; font-size: 14px; color: var(--red); } .tk-er.am { color: var(--amber); }
+
+  /* 温度 */
+  .tk-fl { display: flex; align-items: center; min-height: 46px; padding: 2px 4px 2px 16px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--accent); }
+  .tk-fl b { flex: none; margin-right: 10px; font-weight: 500; color: var(--text); }
+  .tk-fl span { flex: 1; min-width: 0; } .tk-fl span span { flex: none; }
+  .tk-fl.am { color: var(--amber); } .tk-fl.ng { color: var(--red); }
+  .tk-fl button { flex: none; border: 0; background: none; padding: 10px 12px; font-size: 14px; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+  .tk-st { padding: 13px 16px 7px; font-size: 14px; color: var(--text-2); border-bottom: 1px solid var(--line); }
+  .tk-tb { display: flex; }
+  .tk-tb button { flex: none; min-width: 64px; padding: 10px 12px 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 15px; font-weight: 500; color: var(--text-2); }
+  .tk-tb button.on { border-bottom-color: var(--accent); color: var(--text); font-weight: 700; }
+  .tk-hd .tk-tb { margin: 8px 0 -14px -12px; }
+  .tk-tb.w { border-bottom: 1px solid var(--line); } .tk-tb.w button { flex: 1; margin-bottom: -1px; }
+  .tk-o { display: flex; align-items: center; width: 100%; min-height: 58px; padding: 4px 14px 4px 12px; margin: 0; border: 0; border-left: 4px solid transparent; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); text-align: left; }
+  .tk-o.on, .tk-o.on:active { background: var(--accent-bg); border-left-color: var(--accent); }
+  .tk-o > b { flex: none; width: 30px; font: 500 21px var(--mono); }
+  .tk-v { flex: 1; min-width: 0; padding-right: 16px; text-align: right; font: 500 31px/1.1 var(--mono); white-space: nowrap; }
+  .tk-v small { margin-left: 4px; font: 400 14px "Noto Sans JP", system-ui, sans-serif; color: var(--text-2); }
+  .tk-v.shake { animation: shake .3s; }
+  .tk-cur { display: inline-block; width: 2px; height: 26px; margin-left: 3px; vertical-align: -3px; background: var(--accent); animation: breathe 1.1s ease-in-out infinite; }
+  .tk-i { flex: none; width: 108px; font-size: 13px; line-height: 1.4; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+  .tk .m { font-family: var(--mono); }
+  .tk-i em { margin-right: 6px; font-style: normal; font-weight: 700; color: var(--red); }
+  .tk-o.bad .tk-v { color: var(--red); }
+  .tk-ok { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: 16px; font-weight: 700; color: var(--accent); animation: up .32s var(--ease); }
+  .tk-ok svg.ic { margin-right: 8px; stroke-width: 2.6; }
+
+  /* 数字の キー（入庫の キーと 同じ 形）*/
+  .tk.pad .tk-f { padding-left: 9px; padding-right: 9px; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(35,64,58,.07); }
+  .tk-k { display: flex; flex-wrap: wrap; }
+  .tk-k button { box-sizing: border-box; width: 25%; height: 54px; height: min(54px, 8vh); margin: 0; padding: 0; border: 3px solid var(--surface); border-radius: 12px; background: var(--surface-2); font: 500 24px var(--mono); color: var(--text); }
+  .tk-k button:active { background: var(--accent-mid); }
+  .tk-k button.w { width: 50%; }
+  .tk-k button.fn { background: var(--accent-bg); color: var(--accent); }
+  .tk-k button.go { background: var(--accent); color: #fff; font: 700 18px "Noto Sans JP", system-ui, sans-serif; }
+
+  /* ふつうの 温度から 外れた 時 */
+  .tk-q { padding: 6px 4px 0; animation: up .28s var(--ease); }
+  .tk-q > b { display: block; font-size: 18px; font-weight: 700; color: var(--red); }
+  .tk-q > span { display: block; margin: 2px 0 6px; font-size: 14px; color: var(--text-2); }
+  .tk-y { display: flex; align-items: center; width: 100%; padding: 9px 0; border: 0; border-radius: 0; background: none; text-align: left; font-size: 16px; }
+  .tk-y:active { transform: none; }
+  .tk-y > i { width: 26px; height: 26px; margin-right: 12px; }
+  .tk-y > i svg.ic { width: 15px; height: 15px; stroke-width: 3; opacity: 0; }
+  .tk-y.on > i { background: var(--accent); border-color: var(--accent); }
+  .tk-2 { display: flex; margin-top: 8px; } .tk-2 .tk-go { flex: 1; height: 54px; font-size: 16px; } .tk-2 .tk-go + .tk-go { flex: 1.5; margin-left: 10px; }
+
+  /* 済んだ・使わないで */
+  .tk-big { min-height: 100%; box-sizing: border-box; padding: 19vh 20px 24px; text-align: center; }
+  .tk-big > i { display: flex; align-items: center; justify-content: center; width: 84px; height: 84px; margin: 0 auto 20px; border-radius: 50%; background: var(--accent); color: #fff; }
+  .tk-big > i svg.ic { width: 46px; height: 46px; stroke-width: 2.4; }
+  .tk-big.ng > i { background: var(--red); }
+  .tk-big > b { display: block; font-size: 21px; font-weight: 700; line-height: 1.5; }
+  .tk-big.ng > b { color: var(--red); }
+  .tk-big p { margin: 14px 0 0; font-size: 16px; line-height: 1.6; } .tk-big p.s { font-size: 14px; color: var(--text-2); } .tk-big .am { color: var(--amber); }
+
+  /* メニューの 行の 右下 */
+  #tkSt i { font-style: normal; margin-right: 12px; white-space: nowrap; } #tkSt i.am { color: var(--amber); } #tkSt i.rd { color: var(--red); }
+
+  html.tk-on, html.tk-on body { overflow: hidden; overscroll-behavior: none; }
+  .tk.in { animation: fadeIn .2s ease; } .tk.in-r { animation: tkInR .32s var(--ease); }
+  .tk.out, .tk.out-r { pointer-events: none; }
+  .tk.out { opacity: 0; transition: opacity .26s ease; } .tk.out-r { transform: translate3d(104%,0,0); transition: transform .28s var(--ease); }
+  .tk.drag { box-shadow: 0 0 24px rgba(35,64,58,.22); }
+  @keyframes tkInR { from { transform: translate3d(100%,0,0); } to { transform: none; } }
+  @media (min-width: 700px) { .tk-h, .tk-f { padding-left: calc(50% - 300px) !important; padding-right: calc(50% - 300px) !important; } .tk-l { max-width: 620px; margin: 0 auto; } }
+  @media (max-height: 600px) { .tk-r { min-height: 62px; } .tk-o { min-height: 46px; } .tk-v { font-size: 26px; } .tk-big { padding-top: 9vh; } }
+
   /* 古い iPhone（flex の gap が 効かない）— すき間は margin で */
   .info-cell .info-val { margin-left: 12px; }
   .yoyaku .yn, .yoyaku .yy-more { margin-left: 10px; }
@@ -1778,7 +1894,7 @@
   // ── ログイン ──
   function logout(msg) {
     token = ""; user = "";
-    lsDel(K.t); lsDel(K.u);
+    lsDel(K.t); lsDel(K.u); tkGone();
     showLogin(msg || "");
   }
   function showLogin(msg) {
@@ -1826,6 +1942,7 @@
     $("card").innerHTML = '<div class="hint"><div class="idle-bc"><svg viewBox="0 0 150 84" fill="currentColor" aria-hidden="true"><rect x="8" y="8" width="3" height="68"/><rect x="13" y="8" width="1" height="68"/><rect x="15.5" y="8" width="2" height="68"/><rect x="19.5" y="8" width="4" height="68"/><rect x="25" y="8" width="1" height="68"/><rect x="27.5" y="8" width="3" height="68"/><rect x="32.5" y="8" width="1" height="68"/><rect x="35" y="8" width="2" height="68"/><rect x="39.5" y="8" width="1" height="68"/><rect x="42" y="8" width="4" height="68"/><rect x="48" y="8" width="2" height="68"/><rect x="51.5" y="8" width="1" height="68"/><rect x="54.5" y="8" width="3" height="68"/><rect x="59" y="8" width="1" height="68"/><rect x="61.5" y="8" width="2" height="68"/><rect x="65.5" y="8" width="1" height="68"/><rect x="69" y="8" width="4" height="68"/><rect x="74.5" y="8" width="2" height="68"/><rect x="78.5" y="8" width="3" height="68"/><rect x="83.5" y="8" width="1" height="68"/><rect x="86" y="8" width="2" height="68"/><rect x="90" y="8" width="4" height="68"/><rect x="95.5" y="8" width="1" height="68"/><rect x="98" y="8" width="3" height="68"/><rect x="103" y="8" width="1" height="68"/><rect x="105.5" y="8" width="2" height="68"/><rect x="110" y="8" width="1" height="68"/><rect x="112.5" y="8" width="4" height="68"/><rect x="118.5" y="8" width="2" height="68"/><rect x="122" y="8" width="1" height="68"/><rect x="125" y="8" width="3" height="68"/><rect x="129.5" y="8" width="1" height="68"/><rect x="132" y="8" width="2" height="68"/><rect x="136" y="8" width="1" height="68"/><rect x="139.5" y="8" width="4" height="68"/></svg><i></i></div>ラベルを スキャン してください<br><span class="sub">得意先は ラベルで 決まります・カメラ・キーボードでも 読めます（例 27-10001）</span></div>';
     loadClients();
     setMode("home");
+    tkStart();   // 日常点検 — 朝の 点検が まだ なら この 画面は 開かない
   }
   function renderHeader() {
     $("mnClient").textContent = cur ? clientLabel(cur) : "— まだ ありません";
@@ -1955,6 +2072,7 @@
     return true;
   }
   function handle(raw) {
+    if (tkOn()) return;   // 日常点検の 画面が 出て いる 間は 読まない
     if (setupFrom(raw)) return;
     if (!API) { $("camMsg").textContent = "これは セットアップ用 QR では ありません"; beep(false); return; }
     if (window.LocPad && LocPad.isOpen()) return;   // 場所の 入力中
@@ -2248,6 +2366,7 @@
     var b = e.target.closest("[data-mode]"); if (!b) return;
     unlockAudio();
     if (b.classList.contains("soon")) { $("homeMsg").textContent = b.querySelector("b").textContent + " は 準備中です"; b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); return; }
+    if (b.id === "tkTile") { tkOpen("free"); tkLoad(); return; }   // 日常点検
     setMode(b.getAttribute("data-mode"));
   });
   $("backBtn").addEventListener("click", function () {
@@ -4535,7 +4654,7 @@
   // ほかの アプリに 行って 戻った 時: 開いていた カメラは 開き直す（動かなければ 見張りが 新しく 開く）
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) { camWasOpen = camShown(); if (camWasOpen) closeCam(); }
-    else if (camWasOpen) { camWasOpen = false; camRetried = false; openCam(); }
+    else if (camWasOpen) { camWasOpen = false; camRetried = false; if (!tkOn()) openCam(); }
   });
 
   // ══ 左の はしから 右へ なでると もどる（2026-12-26）══
@@ -4606,7 +4725,7 @@
     if (SW) { if (!SW.on) SW = null; return; }   // 2本目の 指
     var t = e.touches[0], to;
     if (e.touches.length !== 1 || t.clientX > 28 || Date.now() < swBusy) return;
-    if (document.querySelector(".pop:not(.hidden), #lpRoot.open")) return;
+    if (document.querySelector(".pop:not(.hidden), #lpRoot.open, #tkRoot.open")) return;
     to = swPrev(); if (!to) return;
     SW = { x: t.clientX, y: t.clientY, t: Date.now(), to: to, on: false, end: false, dx: 0, W: window.innerWidth || 360 };
   }, { passive: true });
@@ -4629,7 +4748,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-26c";
+  var VERSION = "2026-12-26d";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
@@ -4686,7 +4805,7 @@
           if (opened && Date.now() - (pk.slipsAt || 0) > 60000) softSlips();
           opened = true;
         });
-        es.onmessage = function (e) { live(); var d = {}; try { d = JSON.parse(e.data) || {}; } catch (x) {} if (d.event && d.event !== "message") return; ntGot(); };
+        es.onmessage = function (e) { live(); var d = {}; try { d = JSON.parse(e.data) || {}; } catch (x) {} if (d.event && d.event !== "message") return; if (/点検/.test(d.title || "")) { tkCheck(); return; } ntGot(); };
         es.onerror = function () { if (es.readyState === 2 && nt.es === es) { ntStop(); setTimeout(ntSync, 15000); } };   // 切れたら 15秒 後に つなぎ直す（2026-11-20）
         nt.es = es; live();
         // 黙って 切れて いないか — ntfy は 45秒ごとに keepalive を 送る。2分 何も 来なければ つなぎ直して 一覧も 読み直す
@@ -4752,6 +4871,464 @@
     }).catch(function (e) { if (my === yySeq) $("yyL").innerHTML = '<div class="empty-msg">読めませんでした: ' + esc((e && e.message) || String(e)) + "</div>"; });
   }
   $("yyX").addEventListener("click", function () { yySeq++; $("yyAsk").classList.add("hidden"); focusScan(); });
+
+  // ══ 日常点検 — 朝の フォークリフトの 点検 → 庫内温度（朝・帰り）══
+  //  ・朝の 時刻（from = 7:00）から、点検が 済むまで この 画面は 開かない（gate）。1台 = だれか 1人が 点検すれば 全員・2台から = 自分が 乗る 分
+  //  ・点検の 後は その まま 朝の 温度（「あとで」も できる）。帰りの 分は pmFrom（終業の 1時間 前 — 平日 16:00・土曜 11:00）から、何も して いない 時に 出る
+  //  ・温度は 1人が ぜんぶ 入れなくて よい（5・6 は A さん、7・8 は B さん）— 自分の 部屋を 入れたら「終わり」。その 後は その 回を もう 聞かない（tkL.fin）。残りは ほかの 人の 端末に 出る
+  //  ・電波が 無くても できる — 入れた 物は この 端末に 貯めて、押した 時刻と 一緒に 送る（u = 1件ごとの 番号 — 2回 届いても サーバーは 1回だけ 書く）
+  //  ・定期的には 読まない — 開いた 時・戻った 時・点検の 画面が 出て いる 間 だけ
+  //  サーバー: api=tenken（GET = 今日の 様子・POST items）。前の サーバーの 時は 何も 出さない
+  var TK_S = "nishiki_scan_tenken", TK_Q = "nishiki_scan_tenkenq", TK_L = "nishiki_scan_tenkenl";
+  var TK_SEE = [["ブレーキ・ハンドル", "よく 効く・まっすぐ 走る"], ["リフト・油", "上げ下げ できる・もれて いない"], ["タイヤ", "へって いない・きずが ない"], ["ライト・ブザー", "つく・鳴る"], ["ほか", ""]];
+  var TK_WHY = ["霜取り中", "扉を 開けて いた"];
+  var tkS = lsJson(TK_S), tkQ = (lsJson(TK_Q) || []).filter(function (q) { return Date.now() - q.at < 3 * 864e5; }), tkL = lsJson(TK_L) || {};   // 最後の 返事・まだ 届いて いない 物・あとで など（日ごと）
+  var TK = { open: "" }, tkOld = 0, tkAt = 0, tkSeq = 0, tkFly = false, tkEp = 0, tkTry = 0, tkTmr = 0, tkTouch = Date.now(), tkWoke = 0, tkKey = 0, tkHtml = {}, tkRowHtml = "", tkByeAt = 0, tkByeSig = "";
+  function tkNow() { return Date.now() + ((tkS && tkS.skew) || 0); }   // 端末の 時計が ずれて いる 時は サーバーに 合わせる
+  function tkDay(t) { return dayStr(new Date(t == null ? tkNow() : t)); }
+  function tkHms(t) { return hhmm(t) + ":" + ("0" + new Date(t).getSeconds()).slice(-2); }
+  function tkHm(s) { return String(s || "").slice(0, 5).replace(/^0(?=\d:)/, ""); }   // 07:02:11 → 7:02
+  function tkMin(s) { return Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)); }
+  function tkTxt(v) { return v == null || v === "" ? "" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(1); }
+  function tkOn() { return !!TK.open; }
+  function tkMine() { return tkQ.filter(function (q) { return q.who === user; }); }
+  function tkSaveQ() { lsSet(TK_Q, JSON.stringify(tkQ)); }
+  function tkSaveL() { lsSet(TK_L, JSON.stringify(tkL)); }
+  function tkSlow() { var a = tkMine(); return !!a.length && (tkTry > 1 || Date.now() - a[0].put > 15000); }   // ふつうは 数秒で 届く — その 間は 何も 出さない
+  function tkRooms() { return tkS.rooms.filter(function (r) { return r.on; }); }
+  function tkRoom(k) { return tkS.rooms.filter(function (r) { return r.k === k; })[0]; }
+  function tkSlot() { return hhmm(tkNow()) >= tkS.pmFrom ? "pm" : "am"; }
+  function tkLack(v, s) { return tkRooms().filter(function (r) { return v[s].t[r.k] == null; }).map(function (r) { return r.k; }); }   // まだの 部屋
+  function tkOwn(v, s) { return tkRooms().filter(function (r) { return v[s].t[r.k] != null && v[s].wh[r.k] === tkS.name; }).map(function (r) { return r.k; }); }   // 自分が 入れた 部屋
+  function tkFin(v, s) { return !!tkL.fin && tkL.fin[s] === v.d; }   // 「終わり」を 押した
+  function tkFull(v, s) { return tkRooms().every(function (r) { return v[s].t[r.k] != null; }); }
+  function tkView() {   // 今の 様子 = 最後の 返事 ＋ まだ 届いて いない 物
+    var s = tkS, d = tkDay(), same = s.d === d, v;
+    var cp = function (r) { var o = { t: {}, tm: {}, wh: {} }; ["t", "tm", "wh"].forEach(function (k) { if (same && r && r[k]) for (var i in r[k]) o[k][i] = r[k][i]; }); return o; };
+    v = { d: d, am: cp(s.am), pm: cp(s.pm), last: (same ? s.last : s.pm ? { d: s.d, t: s.pm.t } : s.am ? { d: s.d, t: s.am.t } : s.last) || null,
+          forks: s.forks.map(function (f) { return same && f.at ? { m: f.m, at: f.at, by: f.by, ok: f.ok, ng: f.ng, memo: f.memo, me: f.me } : { m: f.m }; }) };
+    tkMine().forEach(function (q) {
+      var h = tkHms(q.at), o = v[q.s], f;
+      if (tkDay(q.at) !== d) return;
+      if (q.k === "fork") {
+        f = v.forks.filter(function (x) { return x.m === q.m; })[0];
+        if (f && !(f.at > h.slice(0, 5))) { f.at = h.slice(0, 5); f.by = s.name; f.ok = !q.ng.length; f.ng = q.ng.join("・"); f.memo = q.memo; f.me = true; }
+      } else if (o && !(o.tm[q.r] > h)) { o.t[q.r] = q.v; o.tm[q.r] = h; o.wh[q.r] = s.name; }
+    });
+    return v;
+  }
+  function tkChecked(v) { return v.forks.length < 2 ? !v.forks.length || !!v.forks[0].at : v.forks.some(function (f) { return f.at && f.me && f.ok !== false; }) || v.forks.every(function (f) { return f.at; }); }
+  function tkShut(v) { return tkS.gate !== false && hhmm(tkNow()) >= tkS.from && tkL.skip !== v.d && !tkChecked(v); }
+  function tkBroken(v) { return v.forks.filter(function (f) { return f.at && f.ok === false; })[0] || null; }
+
+  // ── サーバー ──
+  function tkLoad() {
+    if (!token || !API || (tkOld && Date.now() - tkOld < 1800000)) return;
+    var my = ++tkSeq; tkAt = Date.now();
+    apiGet({ api: "tenken" }).then(function (j) { if (my === tkSeq) tkOld = 0; tkGot(j); }, tkNg);
+  }
+  function tkNg(e) {   // 前の サーバー — 点検は まだ 無い。何も 出さない
+    if (!e || !e.final || !/api が ちがいます/.test(e.message)) return false;
+    tkOld = Date.now(); tkS = null; lsDel(TK_S); tkCheck();
+    return true;
+  }
+  function tkGot(j) {
+    if (!j || !j.rooms || !j.forks) return;
+    var k = Number(j.now) - Date.now(), out = {}, no = "";
+    if (!tkS || !(Number(j.now) < tkS.now)) {   // 遅れて 着いた 古い 返事は 使わない
+      tkS = { d: j.d, now: Number(j.now), off: !!j.off, from: j.from, pmFrom: j.pmFrom, gate: j.gate, rooms: j.rooms, am: j.am, pm: j.pm, last: j.last, forks: j.forks, name: j.name || user, admin: !!j.admin, skew: Math.abs(k) > 90000 ? k : 0 };
+      lsSet(TK_S, JSON.stringify(tkS));
+    }
+    (j.done || []).forEach(function (u) { out[u] = 1; });
+    (j.bad || []).forEach(function (x) { out[x.u] = 1; no = x.error || "?"; });
+    if (Object.keys(out).length) { tkQ = tkQ.filter(function (q) { return !out[q.u]; }); tkSaveQ(); }
+    if (no) { if (TK.open) TK.err = no; else $("homeMsg").textContent = "点検・温度 — 送れませんでした: " + no; }
+    tkCheck();
+  }
+  function tkItem(q) { return q.k === "fork" ? { u: q.u, k: "fork", at: q.at, m: q.m, ng: q.ng, memo: q.memo } : { u: q.u, k: "ondo", at: q.at, s: q.s, r: q.r, v: q.v, memo: q.memo }; }
+  function tkPut(q) { q.u = qId(); q.who = user; q.put = Date.now(); tkQ.push(q); tkSaveQ(); tkSend(); setTimeout(function () { if (tkSlow()) tkCheck(); }, 15500); }
+  function tkSend() {   // 貯めた 物 ぜんぶを 1回で
+    var a = tkMine().slice(0, 60), ep = tkEp;
+    if (!a.length || !token || tkFly || (tkOld && Date.now() - tkOld < 1800000)) return;
+    tkFly = true; clearTimeout(tkTmr);
+    apiPost({ api: "tenken", items: a.map(tkItem) }, 25000).then(function (j) {
+      if (ep === tkEp) tkFly = false;
+      tkTry = 0; tkGot(j); tkSend();
+    }, function (e) {
+      if (ep !== tkEp) return;
+      tkFly = false;
+      if ((e && e.auth) || tkNg(e)) return;
+      tkTry++; tkCheck();
+      if (!document.hidden || tkTry < 9) tkTmr = setTimeout(tkSend, [2000, 5000, 10000, 20000, 30000][Math.min(tkTry, 5) - 1]);
+    });
+  }
+  function tkBye() {   // 画面が 消える 直前 — 残り ぜんぶを 1回で 出す（qBye と 同じ やり方）
+    if (TK.page === "temp" && TK.raw != null && !TK.ask && tkEnd(TK.raw)) tkCommit(false, true);
+    var a = tkMine().slice(0, 60), sig = a.map(function (q) { return q.u; }).join(), body;
+    if (!a.length || !token || tkOld || (sig === tkByeSig && Date.now() - tkByeAt < 1500)) return;
+    tkByeSig = sig; tkByeAt = Date.now();
+    body = JSON.stringify({ api: "tenken", t: token, items: a.map(tkItem) });
+    try {
+      fetch(API, { method: "POST", body: body, credentials: "omit", cache: "no-store", keepalive: true })
+        .then(function (r) { return r.text(); }).then(function (x) { var j = JSON.parse(x); if (j && j.ok) tkGot(j); }).catch(function () {});
+    } catch (e) {}
+    try { if (navigator.sendBeacon) navigator.sendBeacon(API, new Blob([body], { type: "text/plain" })); } catch (e) {}
+  }
+
+  // ── いつ 出すか ──
+  function tkCheck(woke) {
+    if (woke) tkWoke = Date.now();
+    if (!tkS || !token || $("vMain").classList.contains("hidden")) { tkMenu(null); if (TK.open) tkClose(); return; }
+    var v = tkView(), x = tkBroken(v), y;
+    tkMenu(v);
+    if (TK.open && TK.page === "stop") { tkDraw(v); return; }
+    if (x && !x.me && !TK.did && (!TK.open || TK.open === "gate") && tkL.stop !== v.d + x.m + x.at) { tkOpen("stop"); return; }   // ほかの 人が 見つけた 異常 — 1回 見せる
+    if (tkShut(v)) {
+      if (TK.open !== "gate") { tkOpen("gate"); return; }
+      y = v.forks.filter(function (f) { return !f.at; })[0];   // えらんで いた 1台を ほかの 人が 点検した → 次の 1台
+      if (TK.page === "fork" && !TK.bad && y && y.m !== TK.m && v.forks.some(function (f) { return f.m === TK.m && f.at && !f.me; })) { TK.m = y.m; TK.t = {}; tkDraw(v, "r"); return; }
+      tkDraw(v); return;
+    }
+    if (TK.open === "gate") { tkPass(v); return; }
+    if (TK.open && TK.page === "temp" && TK.sl !== tkSlot() && TK.raw == null && !TK.ask) {   // 朝の 画面を 出した まま 夕方に なった → 帰りの 画面に かえる（朝の 欄に 夕方の 温度が 入らない ように）
+      y = tkSlot();
+      if (TK.open === "step" && (tkFull(v, y) || tkFin(v, y))) { tkClose(); return; }
+      TK.sl = TK.s = y; TK.act = tkNext(v, ""); tkDraw(v, "r"); return;
+    }
+    if (TK.open) { tkDraw(v); return; }
+    tkAuto(v);
+  }
+  function tkPass(v) {   // 点検が 済んだ → 朝の 温度 → スキャン画面
+    var s = tkSlot(), f = v.forks.filter(function (x) { return x.at; })[0];
+    if (TK.page === "done") return;
+    if (TK.did && tkRooms().length && !tkFull(v, s)) { TK.open = "step"; TK.page = "temp"; TK.sl = TK.s = s; TK.act = tkNext(v, ""); TK.raw = null; tkDraw(v, "r"); return; }
+    if (!tkChecked(v)) { tkClose(); return; }   // 設定で 止めた 時
+    TK.page = "done"; TK.said = TK.did ? "点検 できました" : tkHm(f.at) + "　" + f.by + " が 点検しました";
+    tkDraw(v, ""); clearTimeout(TK.tc); TK.tc = setTimeout(tkClose, TK.did ? 900 : 1700);
+  }
+  function tkAuto(v) {   // 温度の 時間 — まだ なら 出す
+    var s = tkSlot(), n = tkNow(), m = tkMin(hhmm(n)), L = tkL[s], f;
+    if (m < tkMin(tkS.from) || m >= (s === "pm" ? tkMin(tkS.pmFrom) + 180 : tkMin(tkS.from) + 240) || tkL.skip === v.d || !tkRooms().length || tkFull(v, s) || tkFin(v, s)) return;   // 朝 = 7:00〜11:00
+    if (tkS.admin && !tkOwn(v, s).length) return;                               // 事務所の 2人には 自分からは 出さない（メニューの 行から いつでも）
+    f = v.forks.filter(function (x) { return x.at; })[0];
+    if (tkS.off && !f) return;                                                  // 会社の 休み
+    if (L && L.d === v.d && n - L.at < (s === "pm" ? 1200000 : 3600000)) return;   // あとで = 1時間 後（帰りは 20分 後）
+    if (!tkFree()) return;
+    if (Date.now() - tkAt > 90000) { tkLoad(); return; }                        // 先に 新しい 様子を 読む
+    if (tkS.now < n - 120000) return;                                           // 読めない（電波が 無い）
+    tkOpen("step");
+  }
+  function tkFree() {   // 何も して いない 時だけ — 品物・窓・カメラ・入力の 途中には 出さない
+    var a = document.activeElement;
+    if (Date.now() - tkTouch < 15000 && tkWoke <= tkTouch) return false;
+    if (document.hidden || SW || camShown() || (window.LocPad && LocPad.isOpen()) || document.querySelector(".pop:not(.hidden)")) return false;
+    if ((mode === "shukko" && (pk.open || biQ)) || (mode === "nyuko" && ny.open) || scanIn.value) return false;
+    return !(a && a !== scanIn && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  function tkStart() { tkOld = 0; tkCheck(true); tkLoad(); tkSend(); }
+  function tkWake() {
+    tkEp++; tkFly = false; tkTry = 0;   // 消えて いた 間の 返事は 来ないかも しれない
+    tkCheck(true);
+    if (!tkS || tkS.d !== tkDay() || TK.open || Date.now() - tkAt > 180000) tkLoad();
+    tkSend();
+  }
+  function tkGone() { tkS = null; lsDel(TK_S); tkCheck(); }   // ログアウト・ほかの 人
+  setInterval(function () {
+    if (document.hidden || !tkS) return;
+    tkCheck();
+    if (TK.open && Date.now() - tkAt > 60000) tkLoad();   // 出て いる 間だけ — ほかの 人が 済ませたか
+  }, 10000);
+
+  // ── メニューの 行 ──
+  function tkMenu(v) {
+    var h = "", f, n, w = function (s, t) { var a = tkLack(v, s), o = tkOwn(v, s); return !a.length ? "<i>" + t + " ✓</i>" : tkFin(v, s) && o.length ? "<i>" + t + " " + o.join("・") + " ✓</i>" : '<i class="am">' + t + (a.length < tkRooms().length ? " " + a.join("・") : "") + " まだ</i>"; };   // 自分の 分が 済んだ 人には まだと 言わない
+    $("tkTile").classList.toggle("hidden", !v);
+    if (!v) return;
+    n = hhmm(tkNow()); f = v.forks.filter(function (x) { return x.at; });
+    h = tkBroken(v) ? '<i class="rd">フォークリフト 使わないで</i>' : f.length && f.length === v.forks.length ? "<i>フォークリフト ✓</i>" : '<i class="am">フォークリフト ' + (f.length ? f.length + "／" + v.forks.length + "台" : "まだ") + "</i>";
+    if (tkRooms().length) { h += w("am", "朝"); if (n >= tkS.pmFrom || Object.keys(v.pm.t).length) h += w("pm", "帰り"); }
+    h = h.replace(/<\/i><i/g, "</i> <i");
+    if (tkSlow()) h += '<i class="am">電波 待ち</i>';
+    if (h !== tkRowHtml) $("tkSt").innerHTML = tkRowHtml = h;
+  }
+
+  // ── 画面 ──
+  function tkOpen(kind) {
+    if (!tkS) return;
+    var v = tkView(), page = kind === "gate" ? "fork" : kind === "stop" ? "stop" : "temp", x = v.forks.filter(function (f) { return !f.at; })[0] || v.forks[0];
+    if (TK.open && TK.page === "fork" && kind === "gate") { TK.open = "gate"; tkDraw(v); return; }   // 7:00 前から 点検して いた — 押した ✓ は その まま
+    if (TK.open && TK.raw != null && tkEnd(TK.raw)) tkCommit(false, true);
+    clearTimeout(TK.tm); clearTimeout(TK.tc);
+    TK = { open: kind, page: page, m: x ? x.m : "", bad: false, t: {}, ng: {}, memo: "", s: tkSlot(), sl: tkSlot(), act: "", raw: null, ask: null, err: "", y: window.pageYOffset || 0 };
+    if (page === "temp") TK.act = tkNext(v, "");
+    if (camShown()) closeCam();
+    camWasOpen = false;
+    try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); } catch (e) {}
+    tkHtml = {}; $("tkRoot").removeAttribute("style");
+    document.documentElement.classList.add("tk-on"); tkTheme(true);
+    tkDraw(v, "");
+    $("tkRoot").classList.add(kind === "free" ? "in-r" : "in");
+  }
+  function tkClose(x) {   // x = もどる（右へ）
+    var r = $("tkRoot"), y = TK.y;
+    if (!TK.open) return;
+    clearTimeout(TK.tm); clearTimeout(TK.tc);
+    TK = { open: "" };
+    document.documentElement.classList.remove("tk-on"); tkTheme(false);
+    r.className = "tk " + (x === true ? "out-r" : "out");
+    setTimeout(function () { if (!TK.open) { r.className = "tk hidden"; r.removeAttribute("style"); tkHtml = {}; ["tkH", "tkB", "tkF"].forEach(function (i) { $(i).innerHTML = ""; }); } }, 300);
+    if (Math.abs((window.pageYOffset || 0) - y) > 2) window.scrollTo(0, y);
+    if (tkS && token) tkMenu(tkView());
+    if (mode !== "home") focusScan();
+  }
+  function tkTheme(on) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", !on && mode === "nyuko" ? "#e7e2fb" : "#d7edfb"); }
+  function tkDate() { var d = new Date(tkNow()); return (d.getMonth() + 1) + "月" + d.getDate() + "日（" + "日月火水木金土".charAt(d.getDay()) + "）"; }
+  function tkPrev(v, s, k) {   // 前の 値 — 帰りは 今日の 朝、朝は 前の 日
+    if (s === "pm" && v.am.t[k] != null) return { lab: "朝", v: v.am.t[k] };
+    if (!v.last || v.last.t[k] == null) return null;
+    return { lab: v.last.d === dayShift(v.d, -1) ? "きのう" : Number(v.last.d.slice(5, 7)) + "/" + Number(v.last.d.slice(8, 10)), v: v.last.t[k] };
+  }
+  function tkCold(r) { var p = tkS.last && tkS.last.t[r.k]; return r.hi != null ? r.hi <= -10 : p != null && p <= -10; }   // 冷凍の 部屋 — − を 打たなくて よい
+  function tkOver(r, n) { return typeof n !== "number" ? "" : r.hi != null && n > r.hi ? "高い" : r.lo != null && n < r.lo ? "低い" : ""; }
+  function tkRange(r) { var f = function (x) { return tkTxt(x).replace(/\.0$/, ""); }; return r.lo != null && r.hi != null ? f(r.lo) + "〜" + f(r.hi) : r.hi != null ? f(r.hi) + " 以下" : f(r.lo) + " 以上"; }
+  function tkNum(raw, r) {   // 打った 物 → 数字。225 も 22.5 も 22.5・22 は 22.0（空 = ""・読めない = null）
+    var m = /^([+−]?)(\d*)(\.\d*)?$/.exec(raw || ""), n;
+    if (!m || (!m[2] && !(m[3] && m[3].length > 1))) return m && !m[2] && !m[3] ? "" : null;
+    n = m[3] != null ? Number((m[2] || "0") + (m[3].length > 1 ? m[3] : "")) : m[2].length === 3 ? Number(m[2]) / 10 : Number(m[2]);
+    if (m[1] === "−" || (!m[1] && tkCold(r))) n = -n;
+    n = Math.round(n * 10) / 10 || 0;
+    return n < -60 || n > 50 ? null : n;
+  }
+  function tkShow(raw, r) {   // 打って いる 途中の 見え方
+    var s = raw.charAt(0), d = raw.replace(/^[+−]/, "");
+    return (s === "−" || s === "+" ? s : tkCold(r) ? "−" : "") + (/^\d{3}$/.test(d) ? d.slice(0, 2) + "." + d.charAt(2) : d);
+  }
+  function tkEnd(raw) { return /^[+−]?(\d{3}|\d{1,2}\.\d)$/.test(raw || ""); }   // これ以上 打てない = 打ち終わり
+  function tkNext(v, k) {   // 次の 空の 部屋
+    var a = tkRooms().map(function (r) { return r.k; }), i = a.indexOf(k);
+    return a.slice(i + 1).concat(a.slice(0, i + 1)).filter(function (x) { return x !== k && v[TK.s].t[x] == null; })[0] || "";
+  }
+  function tkMark(x) { return x ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>' : ico("check"); }
+  function tkWho(at, by) { return '<span class="m">' + tkHm(at) + "</span>" + (by && by !== tkS.name ? " " + esc(by) : ""); }
+
+  function tkBoth(v) { return tkSlot() === "pm" || Object.keys(v.pm.t).length > 0; }   // 帰りの 時間に なった — 朝・帰りを えらべる
+  function tkHead(v) {
+    var fork = TK.page === "fork", many = v.forks.length > 1;
+    if (TK.page === "stop" || TK.page === "done") return '<div class="tk-hd"><div class="title" id="tkT">日常点検</div><div class="sub">' + tkDate() + "</div></div>";
+    return (TK.open === "free" ? '<button type="button" class="backbtn" data-tk="back" aria-label="もどる">' + ico("back") + "</button>" : "") +
+      '<div class="tk-hd"><div class="title" id="tkT">' + (fork ? (TK.bad ? "異常の 所を えらぶ" : "フォークリフトの 点検") : TK.open === "free" ? "点検・温度" : tkBoth(v) ? "庫内温度" : "庫内温度（朝）") + "</div>" +
+      '<div class="sub">' + tkDate() + (fork && !TK.bad ? "　乗る 前に 4つ 見て ください" : !fork && TK.open === "step" ? "　自分の 部屋だけで いいです" : "") + "</div>" + (fork && many ? '<div class="tk-tb" role="tablist">' + v.forks.map(function (f) { return '<button type="button" role="tab" aria-selected="' + (f.m === TK.m) + '" class="' + (f.m === TK.m ? "on" : "") + '" data-tkm="' + esc(f.m) + '">' + esc(f.m) + (f.at ? " ✓" : "") + "</button>"; }).join("") + "</div>" : "") + "</div>" +
+      (TK.open === "step" && !tkOwn(v, TK.s).length ? '<button type="button" class="tk-ln" data-tk="later">あとで</button>' : "");
+  }
+  function tkBody(v) {
+    var x, s, o, both, h = "";
+    if (TK.page === "done") return '<div class="tk-big">' + "<i>" + ico("check") + "</i><b>" + esc(TK.said) + "</b></div>";
+    if (TK.page === "stop") {
+      x = tkBroken(v) || { ng: "", m: "" };
+      return '<div class="tk-big ng" role="alert"><i>' + tkMark(true) + "</i><b>フォークリフトを<br>使わないで ください</b><p>" + (v.forks.length > 1 ? esc(x.m) + "　" : "") + esc(x.ng) + (x.memo ? "<br>" + esc(x.memo) : "") + '</p><p class="s">' +
+        (!x.me ? tkWho(x.at, x.by + " が 見つけました") : tkMine().some(function (q) { return q.k === "fork"; }) ? (tkSlow() ? '<span class="am">電波が ありません。戻ったら 事務所に 知らせます — 急ぐ 時は 電話で</span>' : "事務所に 知らせて います…") : "事務所に 知らせました") + "</p></div>";
+    }
+    if (TK.page === "fork") return '<div class="tk-l">' + TK_SEE.slice(0, TK.bad ? 5 : 4).map(function (t, i) {
+        var on = !!(TK.bad ? TK.ng[i] : TK.t[i]);
+        return '<button type="button" class="tk-r' + (on ? " on" : "") + '" role="checkbox" aria-checked="' + on + '" data-tkt="' + i + '"><i>' + tkMark(TK.bad) + "</i><span><b>" + t[0] + "</b>" + (TK.bad ? "" : "<small>" + t[1] + "</small>") + "</span></button>";
+      }).join("") + (TK.bad ? '<div class="tk-m"><input type="text" id="tkMemo" maxlength="100" autocomplete="off" aria-label="メモ" placeholder="どう なって いるか（書ける 時だけ）"></div>' : "") + "</div>";
+    s = TK.s; o = v[s]; both = tkBoth(v);
+    v.forks.forEach(function (f) {   // フォークリフト = 1行
+      var n = v.forks.length > 1 ? esc(f.m) : "フォークリフト", at = esc(f.m);
+      h += '<div class="tk-fl' + (f.at && f.ok === false ? " ng" : f.at ? "" : " am") + '"><b>' + n + "</b><span>" + (!f.at ? "まだ" : f.ok === false ? "使わないで ください — " + esc(f.ng) : "✓ " + tkWho(f.at, f.by)) + "</span>" +
+        (TK.open !== "free" ? "" : '<button type="button" data-tkf="' + at + '">' + (!f.at ? "点検する" : f.ok === false ? "もう一度 点検" : "異常が ある") + "</button>") + "</div>";
+    });
+    if (!tkRooms().length) return '<div class="tk-l">' + h + "</div>";
+    h += both ? '<div class="tk-tb w" role="tablist">' + [["am", "朝"], ["pm", "帰り"]].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (s === t[0]) + '" class="' + (s === t[0] ? "on" : "") + '" data-tks="' + t[0] + '">' + t[1] + (tkFull(v, t[0]) ? " ✓" : "") + "</button>"; }).join("") + "</div>" : TK.open === "free" ? '<div class="tk-st">庫内温度（朝）</div>' : "";
+    return '<div class="tk-l">' + h + tkRooms().map(function (r) { return tkRowOf(v, r, o, s); }).join("") + "</div>";
+  }
+  function tkRowOf(v, r, o, s) {
+    var k = r.k, on = TK.act === k, ty = on && TK.raw != null, ak = TK.ask && TK.ask.k === k, n = ak ? TK.ask.v : ty ? tkNum(TK.raw, r) : o.t[k], t = ty && !ak ? tkShow(TK.raw, r) : tkTxt(n), w = tkOver(r, n), p = tkPrev(v, s, k);
+    if (ty && !ak && !tkEnd(TK.raw)) w = "";   // まだ 打って いる 途中
+    return '<button type="button" class="tk-o' + (on ? " on" : "") + (w ? " bad" : "") + '" data-tkr="' + k + '" aria-label="' + k + " の 温度 " + (t || "まだ") + '"><b>' + k + '</b><span class="tk-v">' + t + (on && !ak ? '<i class="tk-cur"></i>' : t ? "<small>℃</small>" : "") + '</span><span class="tk-i">' +
+      (w ? "<em>" + w + "</em>" : "") + (!ty && o.t[k] != null ? (o.tm[k] ? tkWho(o.tm[k], o.wh[k]) : esc(o.wh[k] || "")) : w ? "" : p ? p.lab + ' <span class="m">' + tkTxt(p.v) + "</span>" : "") + "</span></button>";
+  }
+  function tkFoot(v) {
+    var P = TK.page, a = TK.ask, n;
+    if (P === "done") return "";
+    if (P === "stop") return '<button type="button" class="tk-go" data-tk="seen">分かりました</button>';
+    if (P === "fork" && TK.bad) return '<button type="button" class="tk-go ng" data-tk="ng"' + (TK_SEE.some(function (t, i) { return TK.ng[i]; }) ? "" : " disabled") + ">異常を 知らせる</button>" + '<div class="tk-ls"><button type="button" data-tk="nobad">やめる</button></div>';
+    if (P === "fork") {
+      n = 4 - [0, 1, 2, 3].filter(function (i) { return TK.t[i]; }).length;
+      return '<button type="button" class="tk-go" data-tk="ok"' + (n ? " disabled" : "") + ">点検 OK" + (n ? "<small>あと " + n + "つ</small>" : "") + "</button>" + (TK.err ? '<div class="tk-er" role="alert">' + esc(TK.err) + "</div>" : "") +
+        '<div class="tk-ls"><button type="button" data-tk="bad">異常が ある</button>' + (TK.open === "gate" && tkS.admin ? '<button type="button" data-tk="skip">点検しないで 開く</button>' : "") + "</div>" + (TK.open === "gate" ? '<div class="tk-by">点検する 人　' + esc(tkS.name) + "</div>" : "");
+    }
+    if (a) return '<div class="tk-q"><b>' + a.k + " が " + a.w + " です</b><span>" + tkTxt(a.v) + " ℃（ふつう " + tkRange(tkRoom(a.k)) + "）</span>" + TK_WHY.map(function (t) { return '<button type="button" class="tk-y' + (a.memo === t ? " on" : "") + '" role="checkbox" aria-checked="' + (a.memo === t) + '" data-tkw="' + t + '"><i>' + ico("check") + "</i>" + t + "</button>"; }).join("") +
+      '<div class="tk-2"><button type="button" class="tk-go se" data-tk="redo">直す</button><button type="button" class="tk-go" data-tk="yes">この まま 記録</button></div></div>';
+    if (TK.act) return (TK.err ? '<div class="tk-er" role="alert">' + esc(TK.err) + "</div>" : "") + '<div class="tk-k">' + ["1", "2", "3", "back", "4", "5", "6", "−", "7", "8", "9", ".", "0", "next"].map(function (k) {
+      return '<button type="button" data-tkk="' + k + '" class="' + (k === "next" ? "go w" : k === "0" ? "w" : /\d/.test(k) ? "" : "fn") + '"' + (k === "back" ? ' aria-label="1字 消す"' : k === "−" ? ' aria-label="マイナス"' : "") + ">" + (k === "back" ? "⌫" : k === "next" ? "次へ" : k) + "</button>";
+    }).join("") + "</div>";
+    if (TK.open === "step" && !tkFull(v, TK.s) && tkOwn(v, TK.s).length) return '<button type="button" class="tk-go" data-tk="fin">終わり</button>';   // キーを 閉じた 時も 終われる
+    return (TK.err ? '<div class="tk-er" role="alert">' + esc(TK.err) + "</div>" : "") + (tkFull(v, TK.s) ? '<div class="tk-ok">' + ico("check") + (TK.s === "am" ? "朝" : "帰り") + "の 温度 — 記録しました</div>" : "") + (tkSlow() ? '<div class="tk-er am">電波 待ち — 戻ったら 送ります</div>' : TK.open === "free" ? '<div class="tk-by">数字を 押すと 直せます</div>' : "");
+  }
+  function tkDraw(v, dir) {   // 変わった 所だけ 書く
+    var r = $("tkRoot"), m = $("tkMemo"), P = { tkH: tkHead(v), tkB: tkBody(v), tkF: tkFoot(v) }, was = r.className.match(/\bin(-r)?\b/), h;
+    r.className = "tk open o-" + TK.open + " p-" + TK.page + (TK.bad ? " bad" : "") + (TK.act || TK.ask ? " pad" : "") + (was ? " " + was[0] : "");
+    if (m && document.activeElement === m && dir == null && TK.bad) delete P.tkB;   // メモを 書いて いる 途中
+    Object.keys(P).forEach(function (i) { if (tkHtml[i] !== P[i]) $(i).innerHTML = tkHtml[i] = P[i]; });
+    m = $("tkMemo"); if (m && m.value !== TK.memo && document.activeElement !== m) m.value = TK.memo;
+    if (dir != null) { $("tkB").scrollTop = 0; uiEnter($("tkB").firstChild, dir); }
+    m = r.querySelector(".tk-o.on");   // 小さい 端末 — 打つ 部屋が 見える 所まで
+    if (m && TK.act !== TK.at0) { TK.at0 = TK.act; h = m.offsetTop - $("tkB").offsetTop + m.offsetHeight - $("tkB").clientHeight; if (h > $("tkB").scrollTop) $("tkB").scrollTop = h; else if (m.offsetTop - $("tkB").offsetTop < $("tkB").scrollTop) $("tkB").scrollTop = m.offsetTop - $("tkB").offsetTop; }
+    m = r.querySelector('[data-tkk="next"]'); if (m) m.textContent = tkEndKey(v) ? "終わり" : tkNext(v, TK.act) ? "次へ" : "OK";
+  }
+  function tkEndKey(v) { return !TK.raw && v[TK.s].t[TK.act] == null && tkOwn(v, TK.s).length > 0; }   // 自分の 部屋は 入れた・空の 部屋で 何も 打って いない → 緑の キーは「終わり」
+  function tkMarkFin() { var f = tkL.fin || {}; f[TK.s] = tkDay(); tkL.fin = f; tkSaveL(); }
+  function tkFinish(v) {   // 自分の 分は 終わり — 残りの 部屋は ほかの 人
+    tkMarkFin(); beep(true);
+    TK.act = ""; TK.raw = null; TK.page = "done"; TK.said = tkOwn(v, TK.s).join("・") + " の 温度を 記録しました"; tkMenu(v); tkDraw(v, "");
+    clearTimeout(TK.tc); TK.tc = setTimeout(function () { tkClose(TK.open === "free"); }, 1300);
+  }
+  function tkShake() { var e = $("tkRoot").querySelector(".tk-o.on .tk-v"); if (e) { e.classList.remove("shake"); void e.offsetWidth; e.classList.add("shake"); } beep(false); }
+
+  // ── 温度を 打つ（3つ目の 数字で 次の 部屋へ・押した 時刻を 部屋ごとに 記録）──
+  function tkCommit(sure, quiet) {
+    var v = tkView(), r = tkRoom(TK.act), n, w, had;
+    clearTimeout(TK.tm); TK.err = "";
+    if (!r) return false;
+    had = v[TK.s].t[r.k]; n = TK.ask ? TK.ask.v : TK.raw == null ? "" : tkNum(TK.raw, r);
+    if (n === null) { if (!quiet) { TK.err = "温度を 確かめて ください"; tkDraw(v); tkShake(); } return false; }
+    w = tkOver(r, n);
+    if (n !== "" && n !== had) {
+      if (w && !sure) { if (!quiet) { TK.ask = { k: r.k, v: n, w: w, memo: "" }; tkDraw(v); beep(false); } return false; }
+      tkPut({ k: "ondo", at: TK.at || tkNow(), s: TK.s, r: r.k, v: n, memo: TK.ask ? TK.ask.memo : "" });
+      v = tkView();
+    }
+    TK.ask = null; TK.raw = null; TK.act = tkNext(v, r.k);
+    if (!TK.act && tkFull(v, TK.s)) { if (!quiet) beep(true); if (TK.open === "step") TK.tc = setTimeout(tkClose, 1500); }
+    tkMenu(v); tkDraw(v);
+    return true;
+  }
+  function tkTap(k) {
+    var r = tkRoom(TK.act), s = TK.raw || "", d;
+    if (!r) return;
+    clearTimeout(TK.tm); TK.err = "";
+    if (k === "next") { if (tkEndKey(d = tkView())) tkFinish(d); else tkCommit(); return; }
+    if (/[\d.]/.test(k) && tkEnd(s)) { if (!tkCommit() || !TK.act) return; s = ""; }   // 続けて 打つ — もう 次の 部屋
+    d = s.replace(/^[+−]/, "");
+    if (k === "back") s = s.slice(0, -1);
+    else if (k === "−") s = s.charAt(0) === "−" ? "+" + d : "−" + d;
+    else if (k === ".") s = d.indexOf(".") >= 0 ? s : d ? s + "." : s + "0.";
+    else s += k;
+    TK.raw = s; TK.at = tkNow();
+    if (tkEnd(s) && k !== "back") TK.tm = setTimeout(tkCommit, 550);
+    tkDraw(tkView());
+  }
+  function tkFork(ng) {   // 点検 OK（ng = []）か 異常
+    var m = TK.m, first = TK.open === "gate";
+    tkPut({ k: "fork", at: tkNow(), m: m, ng: ng, memo: ng.length ? TK.memo.replace(/\s+/g, " ").trim() : "" });
+    TK.did = true; TK.t = {}; TK.ng = {}; TK.bad = false; TK.memo = ""; TK.err = ""; beep(!ng.length);
+    if (ng.length) { TK.page = "stop"; tkDraw(tkView(), ""); }
+    else if (first) tkCheck();
+    else { TK.page = "temp"; TK.act = tkNext(tkView(), ""); tkDraw(tkView(), "l"); }
+    tkMenu(tkView());
+  }
+  function tkBack() {
+    var had = TK.page === "fork" && tkView().forks.some(function (f) { return f.m === TK.m && f.at; });
+    if (TK.page === "fork" && TK.bad && (TK.open !== "free" || !had)) { TK.bad = false; TK.ng = {}; tkDraw(tkView(), "l"); return; }
+    if (TK.page === "fork" && TK.open === "free") {   // 点検・温度 の 画面へ
+      TK.bad = false; TK.page = "temp"; TK.act = tkNext(tkView(), ""); tkDraw(tkView(), "l"); return; }
+    if (TK.raw != null && !TK.ask && tkEnd(TK.raw)) tkCommit(false, true);
+    if (TK.page === "temp" && tkOwn(tkView(), TK.s).length) tkMarkFin();   // 自分の 部屋を 入れて もどった = 終わり
+    else if (TK.open === "step") { tkL[TK.s] = { d: tkDay(), at: tkNow() }; tkSaveL(); }   // あとで — もう一度 聞く
+    tkClose(true);
+  }
+  $("tkRoot").addEventListener("click", function (e) {
+    var b = e.target.closest("button"), g = function (n) { return b.getAttribute(n); }, a, v, x;
+    unlockAudio();
+    if (!TK.open || !b || b.disabled) return;
+    v = tkView();
+    if ((a = g("data-tkt")) != null) {   // ✓ を 押した
+      x = TK.bad ? TK.ng : TK.t; x[a] = !x[a];
+      b.classList.toggle("on", x[a]); b.setAttribute("aria-checked", String(!!x[a])); tkHtml.tkB = tkBody(v);
+      if (tkHtml.tkF !== (a = tkFoot(v))) $("tkF").innerHTML = tkHtml.tkF = a;
+      if (Date.now() - tkAt > 30000) tkLoad();   // ほかの 人が もう 済ませて いないか
+    }
+    else if ((a = g("data-tkk")) != null) tkTap(a);
+    else if ((a = g("data-tkr")) != null) {   // 部屋を えらぶ
+      if (TK.ask || (TK.act === a && TK.raw != null)) return;
+      if (TK.raw != null && TK.act && TK.act !== a && !tkCommit()) return;
+      clearTimeout(TK.tc); TK.act = a; TK.raw = null; TK.err = ""; tkDraw(tkView());
+      x = $("tkRoot").querySelector(".tk-o.on"); if (x && x.scrollIntoView) x.scrollIntoView({ block: "nearest" });
+    }
+    else if ((a = g("data-tkw")) != null) { TK.ask.memo = TK.ask.memo === a ? "" : a; tkDraw(v); }
+    else if ((a = g("data-tks")) != null) { if (TK.ask || a === TK.s || (TK.raw != null && !tkCommit())) return; TK.s = a; TK.raw = null; TK.act = tkNext(tkView(), ""); clearTimeout(TK.tc); tkDraw(tkView(), a === "pm" ? "r" : "l"); }
+    else if ((a = g("data-tkm")) != null) { if (a !== TK.m) { TK.m = a; TK.t = {}; TK.ng = {}; TK.bad = false; tkDraw(v, "r"); } }
+    else if ((a = g("data-tkf")) != null) {   // 点検・温度 の 画面から フォークリフトへ
+      if (TK.raw != null && !tkCommit()) return;
+      x = v.forks.filter(function (f) { return f.m === a; })[0];
+      TK.page = "fork"; TK.m = a; TK.t = {}; TK.ng = {}; TK.bad = !!(x && x.at && x.ok !== false); TK.act = ""; TK.raw = null; tkDraw(v, "r");
+    }
+    else if ((a = g("data-tk"))) {
+      if (a === "ok") tkFork([]);
+      else if (a === "ng") tkFork(TK_SEE.filter(function (t, i) { return TK.ng[i]; }).map(function (t) { return t[0]; }));
+      else if (a === "bad" || a === "nobad") { if (a === "nobad") { tkBack(); return; } TK.bad = true; TK.ng = {}; tkDraw(v, "r"); }
+      else if (a === "skip") { tkL.skip = v.d; tkSaveL(); tkClose(); tkCheck(); }
+      else if (a === "back" || a === "later") tkBack();
+      else if (a === "yes") tkCommit(true);
+      else if (a === "fin") tkFinish(v);
+      else if (a === "redo") { TK.ask = null; TK.raw = null; tkDraw(v); }
+      else if (a === "seen") {
+        x = tkBroken(v); if (x) { tkL.stop = v.d + x.m + x.at; tkSaveL(); }
+        if (TK.open === "stop") { tkClose(); tkCheck(); }
+        else if (TK.open === "gate") { TK.page = "fork"; TK.m = (v.forks.filter(function (f) { return !f.at; })[0] || v.forks[0]).m; tkCheck(); }   // 2台の 時 — 次の フォークリフト
+        else { TK.page = "temp"; TK.act = tkNext(v, ""); tkDraw(v, "l"); }
+      }
+    }
+  });
+  $("tkRoot").addEventListener("input", function (e) { if (e.target.id === "tkMemo") TK.memo = e.target.value; });
+  // 点検の 画面が 出て いる 間 — スキャナーの 文字は 捨てる（スキャナーの Enter で ボタンも 押されない）
+  document.addEventListener("keydown", function (e) {
+    tkTouch = Date.now();
+    if (!tkOn()) return;
+    var t = e.target, n = Date.now();
+    if (t && t.id === "tkMemo") { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) t.blur(); return; }
+    if (e.key === "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter" && n - tkKey > 250 && t && $("tkRoot").contains(t)) return;   // キーボードで ボタンを 押した
+    if (e.key && e.key.length === 1) tkKey = n;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  ["touchstart", "mousedown"].forEach(function (k) { document.addEventListener(k, function () { tkTouch = Date.now(); }, { capture: true, passive: true }); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) tkBye(); else tkWake(); });
+  window.addEventListener("pagehide", tkBye);
+  window.addEventListener("pageshow", function (e) { if (e.persisted) tkWake(); });
+  window.addEventListener("online", tkSend);
+  // 左の はしから なでて もどる（点検で 閉じて いる 時は 動かない — ブラウザの「戻る」も 止める）
+  (function () {
+    var g = null, r = $("tkRoot");
+    function end(cancel) {
+      var x = g, ok; g = null;
+      if (!x || !x.on || x.lock) return;
+      ok = !cancel && (x.dx > x.W * 0.33 || (x.dx > 40 && x.dx / Math.max(1, Date.now() - x.t) > 0.45));
+      if (x.inner) { if (ok) tkBack(); return; }
+      r.classList.remove("drag"); void r.offsetWidth;
+      r.style.transition = "transform .28s cubic-bezier(.32,.72,0,1)"; r.style.transform = ok ? "translate3d(104%,0,0)" : "translate3d(0,0,0)";
+      if (ok) tkBack(); else setTimeout(function () { if (!g) r.removeAttribute("style"); }, 300);
+    }
+    r.addEventListener("touchstart", function (e) {
+      var t = e.touches[0]; g = null;
+      if (e.touches.length !== 1 || t.clientX > 28) return;
+      g = { lock: (TK.open !== "free" && TK.open !== "step") || TK.page === "stop" || TK.page === "done", x: t.clientX, y: t.clientY, t: Date.now(), on: false, dx: 0, W: window.innerWidth || 360, inner: TK.page === "fork" };
+    }, { passive: true });
+    r.addEventListener("touchmove", function (e) {
+      if (!g) return;
+      var t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.on) {
+        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) { if (dx > 0 && dx > Math.abs(dy) && e.cancelable) e.preventDefault(); return; }
+        if (dx <= Math.abs(dy) * 1.1) { g = null; return; }
+        g.on = true; if (!g.inner && !g.lock) { r.classList.remove("in"); r.classList.remove("in-r"); r.classList.add("drag"); }
+      }
+      if (e.cancelable) e.preventDefault();
+      g.dx = Math.max(0, dx); if (!g.inner && !g.lock) r.style.transform = "translate3d(" + g.dx + "px,0,0)";
+    }, { passive: false });
+    r.addEventListener("touchend", function () { end(false); });
+    r.addEventListener("touchcancel", function () { end(true); });
+  })();
 
   // ── はじめ ──
   if (!API) show("vSetup");
