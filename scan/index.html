@@ -4223,7 +4223,10 @@
   function fitLabel(c) {
     var pg = $("lblPage"); if (!pg) return;
     var lc = pg.querySelector(".lc"), lcw = pg.querySelector(".lcw"), lp = pg.querySelector(".lp"), lpr = pg.querySelector(".lpr");
-    if (lc && lcw) { var b = fitText(lc, lcw.clientWidth, lcw.clientHeight); if (String(c) === "55") lc.style.fontSize = Math.round(b * 1.2) + "px"; }
+    if (lc && lcw) {
+      var b = fitText(lc, lcw.clientWidth, lcw.clientHeight);
+      if (String(c) === "55") lc.style.fontSize = Math.round(b * Math.min(1.2, lc.scrollHeight / b)) + "px";   // 1.2倍 = Chrome が 字の 高さを 多めに 測る 分。iPhone（Safari）は 大きく しない（番号の 左右が 切れる）
+    }
     if (lp && lpr) fitText(lp, lpr.clientWidth, lpr.clientHeight);
   }
   function scaleLabel() {
@@ -4626,7 +4629,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-26b";
+  var VERSION = "2026-12-26c";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
