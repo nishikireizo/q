@@ -23,7 +23,7 @@
   #setup h1 { font-size: 20px; text-align: center; margin: 0 0 18px; }
   #setup p { font-size: 14px; line-height: 1.7; margin: 0 0 10px; }
   #setup input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; }
-  #setup button { width: 100%; margin-top: 12px; font-size: 17px; font-weight: 700; padding: 13px; border: 0; border-radius: 10px; background: #2f6b57; color: #fff; }
+  #setup button { width: 100%; margin-top: 12px; font-size: 17px; font-weight: 700; padding: 13px; border: 0; border-radius: 10px; background: #234876; color: #fff; }
   #setup .err { color: #b91c1c; font-size: 13px; min-height: 18px; margin-top: 8px; }
 </style>
 </head>
@@ -62,9 +62,22 @@ document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, 
   window.addEventListener("message", function (e) {
     if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
     var d = e.data;
-    if (!d || typeof d !== "object" || typeof d.nsAppTok !== "string") return;
-    store(TK, /^[A-Za-z0-9-]{20,64}$/.test(d.nsAppTok) ? d.nsAppTok : null);
+    if (!d || typeof d !== "object") return;
+    if (typeof d.nsAppTok === "string") store(TK, /^[A-Za-z0-9-]{20,64}$/.test(d.nsAppTok) ? d.nsAppTok : null);
+    /* Colour of the strip behind the clock and behind the home bar = colour of the open page. */
+    var HEX = /^#[0-9a-f]{6}$/i;
+    if (HEX.test(d.nsAppBar) && HEX.test(d.nsAppBg)) {
+      document.querySelector('meta[name="theme-color"]').setAttribute("content", d.nsAppBar);
+      document.documentElement.style.background = document.body.style.background = d.nsAppBg;
+    }
   });
+  /* Android only: "install" with the right icon and without the address bar.
+     Not on the iPhone: there the ?id= of the open page has to stay in the icon. */
+  if (/Android/i.test(navigator.userAgent)) {
+    var mf = document.createElement("link");
+    mf.rel = "manifest"; mf.href = "manifest.json";
+    document.head.appendChild(mf);
+  }
   var id = idFrom(q.get("id") || h.get("id")) || idFrom(read(KEY));
   if (id) store(KEY, id);
 
