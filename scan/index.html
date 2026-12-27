@@ -2552,7 +2552,16 @@
       ".ny-mrow { min-height: 32px; } .ny-mrow .ny-mode { padding: 7px 2px; border: 0; background: none; font-weight: 400; text-decoration: underline; } .ny-mrow .ny-mode::before { content: none; }",
       ".ny-sheet h4.q { color: var(--text); } .ny-2b { display: flex; margin-top: 14px; } .ny-2b .ny-btn { flex: 1; min-height: 54px; margin: 0; } .ny-2b .ny-btn + .ny-btn { margin-left: 8px; }",
       ".ny-few { display: block; margin: 0 16px; padding: 10px 0; border: 0; background: none; font-size: 13px; font-family: inherit; color: var(--text-2); text-decoration: underline; text-align: left; }",
-      ".ny-bar .ny-btn { min-height: 54px; } .ny-bar .ny-btn.sec { flex: 1; } .ny-bar .ny-btn.pr, .ny-bar .ny-btn.am { flex: 1.8; } .ny-btn .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }"
+      ".ny-bar .ny-btn { min-height: 54px; } .ny-bar .ny-btn.sec { flex: 1; } .ny-bar .ny-btn.pr, .ny-bar .ny-btn.am { flex: 1.8; } .ny-btn .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }",
+      ".ny-chk { padding-top: 18px; } .ny-chp small { display: block; font-size: 13px; color: var(--text-2); line-height: 1.4; } .ny-chp b { display: block; font-size: 21px; font-weight: 700; line-height: 1.35; word-break: break-word; }",
+      ".ny-chk .ny-ink, #nyView.ny-kp .ny-chk .ny-ink { display: flex; align-items: flex-start; margin-top: 14px; padding: 16px 0 4px; border-top: 1px solid var(--line); } .ny-chk .ny-ink b { font-size: 18px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; } #nyView.ny-kp .ny-chk .ny-ink small { display: block; font-size: 13px; margin-top: 2px; }",
+      ".ny-chk .ny-2b .ny-btn { min-height: 58px; } .ny-chk .ny-2b .pr { flex: 2; font-size: 19px; }",
+      ".ny-md { display: flex; align-items: stretch; margin: -4px 4px 8px; } .ny-md button { min-height: 42px; margin-right: 24px; padding: 2px 2px 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 15px; font-family: inherit; color: var(--text-2); white-space: nowrap; }",
+      ".ny-md button.on { border-bottom-color: var(--accent); color: var(--text); font-weight: 700; } .ny-md .ny-kt { margin-left: auto; align-self: center; white-space: nowrap; }",
+      ".ny-np .rs small { display: block; font-size: 11px; font-weight: 400; line-height: 1.3; } .ny-np .rs b { display: block; font: 700 19px/1.15 var(--mono); }",
+      "@media (max-height: 700px) { #nyView.ny-kp .ny-ink { padding-bottom: 6px; } #nyView.ny-kp .ny-ink small { display: none; } #nyView.ny-kp .ny-ink i { width: 28px; height: 28px; font-size: 14px; } }",
+      "@media (max-height: 600px) { #nyView.ny-kp .ny-ink { display: none; } }",
+      "@media (min-width: 700px) { #nyView .ny-panel { padding-left: calc(50% - 344px); padding-right: calc(50% - 344px); } #nyView .ny-panel .ny-bar { padding-left: 0; padding-right: 0; } #nyView .ny-sheet { left: 50%; right: auto; box-sizing: border-box; width: 688px; margin-left: -344px; } }"
     ].join("\n");
     document.head.appendChild(st);
   })();
@@ -2720,7 +2729,13 @@
     lsSet(NY_MEMO, JSON.stringify(keep));
   }
   function nyMemoTxt(m) { return m.d + "段 × " + m.p + (m.b ? " ＋ " + m.b : ""); }
-  function nyForce(o) { return (parseFloat(o && o.it && o.it.qty) || 0) > 10; }   // 入庫数 が 10 より 多い = 段 で だけ 数える
+  function nyBig(o) { return (parseFloat(o && o.it && o.it.qty) || 0) > 10; }   // 10 より 多い 入庫 = はじめは 段 × 1段の 数
+  function nyMode(p, on) {   // 数だけ ⇄ 段 × 1段の 数 — いつでも えらべる。次からは この 端末で 前に 使った 方で 始まる（2026-12-27）
+    lsSet("nishiki_scan_nycalc", on ? "1" : "0");
+    if (!!p.calc === on) return;
+    if (on) { p.nd = p.n; nyCalcSet(p, true, false); p.pre = false; p.rf = null; }
+    else { p.calc = false; if (!p.n) p.n = p.nd || ""; p.rf = { n: 1 }; }   // 段で 数えた 数・前に 打った 数は 残す（最初の 数字で 入れ替わる）
+  }
   function nyBad(p) { var b = parseInt(p.b, 10) || 0; return !!(p.calc && b > 0 && b >= (parseInt(p.p, 10) || 0)); }   // バラ は 1段の 数 より 少なく
   function nyCalcN(cur) { var t = (parseInt(cur.d, 10) || 0) * (parseInt(cur.p, 10) || 0) + (parseInt(cur.b, 10) || 0); return t ? String(t) : ""; }
   function nyLastP(o) { var v = ""; o.pals.forEach(function (x) { if (!x.del && x.calc && parseInt(x.p, 10)) v = String(parseInt(x.p, 10)); }); return v; }
@@ -2743,7 +2758,7 @@
     nyLive(o).forEach(function (x) { if (nyN(x) > 0) last = x; });
     var p = { no: nyNextNo(o), n: "", loc: "", orig: null, del: false, calc: false, d: "", p: "", b: "", f: "d", ink: true };
     o.pals.push(p); o.foc = o.pals.length - 1;
-    if (nyForce(o) || pref === "1" || (pref !== "0" && rest >= 10)) nyCalcSet(p, true, false);
+    if (pref === "1" || (pref !== "0" && (nyBig(o) || rest >= 10))) nyCalcSet(p, true, false);
     if (pre && last && rest > 0) {
       var ln = nyN(last), want = Math.min(ln, rest), lp = last.calc ? parseInt(last.p, 10) || 0 : 0;
       if (p.calc && lp) {
@@ -2883,7 +2898,7 @@
     var st = nySt(o.c, o.id), q = o.it.qty, tot = st.total;
     if (tot > q && !(st.rep && st.rep.total === tot)) { nyAsk("more"); return; }
     if (tot === q && tot > 0) {
-      if (!o.doneShown) { o.doneShown = true; beep(true); showPop("ok", o.id, "✓ 完了 " + tot + " / " + q + (nyLeft(st) ? " · 場所 まだ " + nyLeft(st) : "")); }
+      if (!o.doneShown) { o.doneShown = true; beep(true); }   // 画面に「✓ 数 OK」が 出る — 窓は 出さない（次の タップを じゃま しない）
     } else o.doneShown = false;
   }
   function nyIdleSet() { clearTimeout(ny.idle); ny.idle = setTimeout(function () { if (ny.open) { nyFlushOpen("idle"); nyRender(); } }, 3000); }
@@ -2920,7 +2935,7 @@
   // 上から 順に: 商品 → 今の パレット（確認印 = ラベルに 押す・画面では 押さない（2026-12-27 ユーザー）→ 数 → 場所）→ 合計 → ほかの パレット（1行ずつ）。今の パレットは いつも 同じ 所
   var NY_INK = '<div class="ny-ink"><i>印</i><span><b>ラベルに 確認印を 押す</b><small>品名・製造番号・賞味期限を 箱と くらべて</small></span></div>';
   function nyCardHtml(o, i, cur) {
-    var p = o.pals[i], on = cur && o.kp !== false, inq = nyQ.some(function (x) { return x.c === String(o.c) && x.id === String(o.id) && x.no === p.no; });
+    var p = o.pals[i], on = cur && o.kp !== false && !p.calc, inq = nyQ.some(function (x) { return x.c === String(o.c) && x.id === String(o.id) && x.no === p.no; });
     var cx = p.calc && nyN(p) && (parseInt(p.d, 10) || parseInt(p.p, 10)) ? nyMemoTxt({ d: parseInt(p.d, 10) || 0, p: parseInt(p.p, 10) || 0, b: parseInt(p.b, 10) || 0 }) : "", sg = cur && !p.loc && nyN(p) > 0 ? nyLocSug(o, i) : [];
     return '<div class="ny-pc' + (cur ? " cur" : " sm") + '"><div class="ny-pt"><span class="no">パレット ' + p.no + "</span>" + (inq ? '<em class="go">送信中</em>' : p.orig && !nyDirtyPal(p) ? "<em>" + ico("check") + "</em>" : "") +
       (cur ? '<button type="button" class="ny-rm" data-nydel="' + i + '" aria-label="パレット ' + p.no + ' を 消す">消す</button>' : "") + "</div>" + (cur && p.ink ? NY_INK : "") +
@@ -2949,19 +2964,16 @@
   function nyPanelHtml() {
     var o = ny.open, p = o.pals[o.foc], h = "";
     if (p && !p.del && o.kp !== false) {
-      var forced = nyForce(o);
-      if (forced && !p.calc) { if (p.orig || p.n) p.calc = true; else nyCalcSet(p, true, false); }
       var rest = Math.max(0, o.it.qty - nyTotal(o, p));
       var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", p.calc ? "next" : "rest", "0", "bs"];
       var bx = function (f, lb) { return '<button type="button" class="bx' + (p.f === f ? " on" : "") + (f === "b" && nyBad(p) ? " bad" : "") + '" data-nyf="' + f + '"><small>' + lb + "</small><b>" + esc(p[f]) + "</b></button>"; };
-      h = '<div class="ny-mrow"><span class="ny-kt">パレット ' + p.no + " の 数" + nyRestHtml(o) + "</span>" +
-        (forced ? "</div>"
-          : '<button type="button" class="ny-mode" data-nyk="calc">' + (p.calc ? "数だけ 入れる" : "段 × 1段の 数 で 数える") + "</button></div>") +
+      var tb = function (k, on, t) { return '<button type="button" class="' + (on ? "on" : "") + '" aria-pressed="' + !!on + '" data-nyk="' + k + '">' + t + "</button>"; };
+      h = '<div class="ny-md">' + tb("m0", !p.calc, "数だけ") + tb("m1", p.calc, "段 × 1段の 数") + (p.calc || nyTotal(o) > o.it.qty ? '<span class="ny-kt">' + nyRestHtml(o) + "</span>" : "") + "</div>" +
         (p.calc ? '<div class="ny-cf">' + bx("d", "段") + '<span class="op">×</span>' + bx("p", "1段の 数") + '<span class="op">＋</span>' + bx("b", "バラ") +
           '<span class="eq">＝ <b>' + esc(p.n || "0") + "</b></span></div>" : "") +
         '<div class="ny-np">' + keys.map(function (k) {
           return k === "next" ? '<button type="button" class="fn" data-nyk="next">' + (p.f === "b" && nyN(p) && !nyBad(p) ? "場所 ›" : "次 ›") + "</button>"
-            : k === "rest" ? '<button type="button" class="fn" data-nyk="rest"' + (rest ? "" : " disabled") + ">のこり " + rest + "</button>"
+            : k === "rest" ? '<button type="button" class="fn rs" data-nyk="rest"' + (rest ? "" : " disabled") + "><small>のこり ぜんぶ</small><b>" + rest + "</b></button>"
             : k === "bs" ? '<button type="button" class="fn" data-nyk="bs" aria-label="1字 消す">⌫</button>'
             : '<button type="button" data-nyk="' + k + '">' + k + "</button>";
         }).join("") + "</div>";
@@ -2970,6 +2982,7 @@
   }
   function nySheetHtml() {
     var s = ny.sheet; if (!s) return "";
+    if (s.kind === "chk") return nyChkHtml();
     if (s.kind === "pre") return '<div class="ny-dim" data-nyact="dim"></div><div class="ny-sheet"><h4 class="q">パレット ' + s.p.no + ' も 置きましたか？</h4><div class="ny-sn">前と 同じ ' + esc(s.p.n) + " " + esc(ny.open.it.unit || "") +
       '</div><div class="ny-2b"><button type="button" class="ny-btn sec" data-nyact="preno">いいえ — 消す</button><button type="button" class="ny-btn pr" data-nyact="preyes">はい — 入れる</button></div></div>';
     var o = ny.open, it = o.it, d = s.total - it.qty, more = s.kind === "more";
@@ -3000,6 +3013,7 @@
   }
   function nyOpenItem(c, id, it, got) {   // got = もう 読んだ 答え
     if (mode === "nyuko" && !ny.open) swKeep("nyuko");
+    nyCamOff();
     var o = ny.open = { c: String(c), id: String(id), it: it, pals: [], foc: -1, fresh: null, notToday: false, locErr: "" };
     ny.sheet = null;
     nyDraft(o);
@@ -3033,9 +3047,11 @@
     }
     return true;
   }
+  function nyCamOff() { if (camShown()) { ny.cam = true; closeCam(); } }   // 一覧へ もどると また 開く（カメラが まだ 動いて いる 時だけ — 許可を 聞かない）
   function nyClose() {
     if (ny.items && ny.loadedDate) nySave(ny.loadedDate, ny.items, ny.scan, ny.loadedAt);   // 今 入れた 分も 覚える
     ny.open = null; ny.sheet = null; nyRender(); window.scrollTo(0, 0); focusScan();
+    if (ny.cam) { ny.cam = false; if (camLive()) openCam(); }
   }
 
   function nyBack() {   // 一覧へ — 入れた 数 は 送る 列 へ（「すてて？」は もう 聞かない）
@@ -3048,12 +3064,39 @@
     if (o.sentAny) nyKeep(o);
   }
 
+  // ラベルを 読んだら 1回だけ 聞く: 商品を 確認して、確認印を 押したか → はい = 数へ（2026-12-27）。＋ で 出した パレットは 聞かずに 赤い 印の 行だけ
+  function nyEmpty(o) { return o.pals.filter(function (x) { return !x.del && !x.orig && !nyN(x); })[0]; }
+  function nyAskChk(o) {
+    var e = nyEmpty(o);
+    if (e && e.chk) { o.foc = o.pals.indexOf(e); o.kp = true; }   // もう「はい」— 数を 待って いる
+    else if (e || nyJust(o) || nyTotal(o) < o.it.qty) ny.sheet = { kind: "chk" };   // 数が そろって いる 商品は 聞かない
+    nyRender();
+  }
+  function nyChkYes(o) {
+    ny.sheet = null; o.addAt = Date.now();   // はい と ＋ は 同じ 場所 — 2回 押しても ＋ に しない
+    var e = nyEmpty(o);
+    if (e) { o.foc = o.pals.indexOf(e); o.kp = true; }
+    else if (nyJust(o) || nyTotal(o) < o.it.qty) nyAddPalUI("scan");
+    var p = o.pals[o.foc]; if (!ny.sheet && p && !p.orig) { p.chk = true; p.ink = false; }
+    nyRender(); window.scrollTo(0, 0); focusScan();
+  }
+  function nyChkNo(o) {   // まだ: 何も 入れて いない 商品 = 一覧へ、パレットが ある 商品 = そのまま
+    ny.sheet = null;
+    if (!nySt(o.c, o.id).pals.length && !o.pals.some(function (p) { return nyN(p); })) { nyClose(); return; }
+    nyRender(); focusScan();
+  }
+  function nyChkHtml() {
+    var o = ny.open, it = o.it, e = nyEmpty(o) || nyJust(o);
+    return '<div class="ny-dim" data-nyact="dim"></div><div class="ny-sheet ny-chk"><div class="ny-chp"><small>' + esc(nyCl(it)) + " ・ " + esc(o.id) + " ・ パレット " + (e ? e.no : nyNextNo(o)) + "</small><b>" + esc(it.name || o.id) + "</b></div>" +
+      '<div class="ny-ink"><i>印</i><span><b>商品を 確認して、ラベルに 確認印を 押しましたか？</b><small>品名・製造番号・賞味期限</small></span></div>' +
+      '<div class="ny-2b"><button type="button" class="ny-btn sec" data-nyact="chkno">まだ</button><button type="button" class="ny-btn pr" data-nyact="chkyes">はい</button></div></div>';
+  }
   function nyAddPalUI(how) {   // ＋ 次の パレット ・ 同じ ラベル を もう 1回（前の パレット は ここで 送る）
     var o = ny.open;
     if (how === "btn" && Date.now() - (o.addAt || 0) < 700) return;   // 続けて 2回 押した
     var w = how === "btn" ? null : nyJust(o);
     if (w) {   // ＋ で 出た パレットの ラベルを 読んだ = その パレット（もう 1枚 ふやさない）
-      w.btn = false; o.foc = o.pals.indexOf(w); showPop("ok", o.id, "パレット " + w.no + " — 前と 同じ " + w.n + "（ちがう 時 だけ 数を 押す）");
+      w.btn = false; o.foc = o.pals.indexOf(w);
       nyRender(); window.scrollTo(0, 0); return;
     }
     nyFlushOpen("next");
@@ -3064,7 +3107,6 @@
       var np = nyAddPal(o, true);
       np.btn = how === "btn"; o.addAt = Date.now();
       o.kp = !np.pre;
-      if (np.pre && how !== "btn") showPop("ok", o.id, "パレット " + np.no + " — 前と 同じ " + np.n + "（ちがう 時 だけ 数を 押す）");
     }
     nyRender(); window.scrollTo(0, 0);   // 今の パレットは いつも いちばん 上
   }
@@ -3087,10 +3129,10 @@
 
   function nyKeyPress(k) {
     var o = ny.open, p = o && o.pals[o.foc]; if (!p || p.del || ny.sheet) return;
-    if (k === "calc") { if (nyForce(o)) return; if (p.calc) { p.calc = false; lsSet("nishiki_scan_nycalc", "0"); } else nyCalcSet(p, true, true); p.pre = false; p.rf = null; nyRender(); return; }
+    if (k === "m0" || k === "m1") { nyMode(p, k === "m1"); nyRender(); return; }
     if (k === "next") {   // 段 → 1段の 数 → バラ → 場所
       if (p.f === "b" && nyN(p) && !nyBad(p)) { nyLocPad(o.foc); return; }
-      p.f = p.f === "d" ? "p" : p.f === "p" ? "b" : "d"; nyRender(); return;
+      p.f = p.f === "d" ? "p" : p.f === "p" ? "b" : "d"; p.rf = p.rf || {}; p.rf[p.f] = 1; nyRender(); return;
     }
     var rf = p.rf || {};   // 前と 同じ で 入った 数 — 最初の 数字 で 入れ替える（2026-12-22）
     if (p.calc) {
@@ -3106,7 +3148,7 @@
     else if (k === "bs") p.n = p.n.slice(0, -1);
     else if (k === "rest") p.n = String(Math.max(0, o.it.qty - nyTotal(o, p)));
     else { var base = rf.n ? "" : p.n; if (base.length < 6) p.n = (base === "0" ? "" : base) + k; }
-    if (!p.calc) rf.n = 0;
+    if (!p.calc) rf.n = k === "rest" ? 1 : 0;
     p.rf = rf; p.pre = false;
     if (nyN(p) && !nyBad(p)) nyIdleSet(); else clearTimeout(ny.idle);
     nyRender();
@@ -3150,6 +3192,7 @@
     if (a === "reload") { nyLoad(true); return; }
     if (!o) return;
     if (a === "dim") { if (ny.sheet) nyAct("fix"); return; }   // 窓の 外を 押すと 閉じる
+    if (ny.sheet && ny.sheet.kind === "chk") { if (a === "chkyes") nyChkYes(o); else if (a === "chkno" || a === "fix") nyChkNo(o); return; }
     if (a === "fix" && ny.sheet && ny.sheet.kind === "pre") { ny.sheet = null; nyRender(); focusScan(); return; }
     if (a === "preyes" || a === "preno") {
       var s = ny.sheet; if (!s || s.kind !== "pre") return;
@@ -3182,9 +3225,13 @@
   }
   function nyScan(c, id) {
     var o = ny.open;
+    if (ny.sheet && ny.sheet.kind === "chk") {   // 聞いて いる 間: 同じ ラベル = 何も しない、ちがう ラベル = そちらへ
+      if (o.c === c && o.id === id) return;
+      ny.sheet = null;
+    }
     if (ny.sheet) { beep(false); showPop("warn", "", "先に 下の ボタンを 押して ください"); return; }
     if (o && o.c === c && o.id === id) {   // 同じ ラベル = 次の パレット
-      beep(true); nyAddPalUI("scan");
+      beep(true); nyCamOff(); nyAskChk(o);
       return;
     }
     if (o) {   // ちがう 商品 — 開いていた 商品 は 送って から 次へ（「すてて？」は もう 聞かない）
@@ -3193,12 +3240,12 @@
       if (o.sentAny) nyKeep(o);
     }
     var it = nyFind(c, id);
-    if (it) { beep(true); nyOpenItem(c, id, it); return; }
+    if (it) { beep(true); nyOpenItem(c, id, it); nyAskChk(ny.open); return; }
     var sv = nyFindSaved(c, id);
     if (sv) {   // 覚えて いる ほかの 日の 一覧に ある — 待たない
       if (sv.st && !ny.scan[nyKey(c, id)]) ny.scan[nyKey(c, id)] = sv.st;
       nyQOverlay(c, id); beep(true); nyOpenItem(c, id, sv.it);
-      ny.open.notToday = nyDayOf(sv.it.day) !== ny.date; nyRender(); return;
+      ny.open.notToday = nyDayOf(sv.it.day) !== ny.date; nyAskChk(ny.open); return;
     }
     showBusy("読んでいます…");
     apiGet({ api: "item", client: c, id: id, pal: 1 }).then(function (j) {
@@ -3210,16 +3257,23 @@
                   day: nyDayOf(x.nyukoDate), unit: x.nishikata || "", loc: x.location || "" };
       if (j.pal) { ny.scan[nyKey(c, id)] = j.pal; nyQOverlay(c, id); }
       beep(true); nyOpenItem(c, id, it2, j);
-      ny.open.notToday = it2.day !== ny.date; nyRender();
+      ny.open.notToday = it2.day !== ny.date; nyAskChk(ny.open);
     }).catch(function (e) { hideBusy(); if (e && e.auth) return; beep(false); showPop("bad", c + "-" + id, "読めませんでした — " + ((e && e.message) || e)); });
   }
   $("nyView").addEventListener("click", function (e) {
     var b, o = ny.open, free = o && !ny.sheet;
-    if ((b = e.target.closest("[data-nyf]"))) { var fp = free && o.pals[o.foc]; if (fp) { fp.f = b.getAttribute("data-nyf"); nyRender(); } focusScan(); return; }
+    if ((b = e.target.closest("[data-nyf]"))) { var fp = free && o.pals[o.foc]; if (fp) { var nf = b.getAttribute("data-nyf"); if (fp.f !== nf) { fp.f = nf; fp.rf = fp.rf || {}; fp.rf[nf] = 1; } nyRender(); } focusScan(); return; }
     if ((b = e.target.closest("[data-nyk]"))) { if (!b.disabled) nyKeyPress(b.getAttribute("data-nyk")); focusScan(); return; }
     if ((b = e.target.closest("[data-nyact]"))) { nyAct(b.getAttribute("data-nyact")); return; }
     if ((b = e.target.closest("[data-nyq]"))) {
-      if (free) { var tp = o.pals[Number(b.getAttribute("data-nyq"))]; if (tp && o.pals.indexOf(tp) !== o.foc) nyFlushOpen("focus"); o.foc = o.pals.indexOf(tp); o.kp = true; nyRender(); window.scrollTo(0, 0); }
+      if (free) {
+        var tp = o.pals[Number(b.getAttribute("data-nyq"))], same = !!tp && o.pals.indexOf(tp) === o.foc, up = same && o.kp !== false;
+        if (tp && !same) nyFlushOpen("focus");
+        o.foc = o.pals.indexOf(tp); o.kp = true;
+        if (up && tp.calc) nyMode(tp, false);   // テンキーが 出て いる 時に 大きい「数」を 押した = 数を そのまま 打つ
+        else if (tp && !up) tp.rf = { d: 1, p: 1, b: 1, n: 1 };   // 最初の 数字で 入れ替える
+        nyRender(); window.scrollTo(0, 0);
+      }
       focusScan(); return;
     }
     if ((b = e.target.closest("[data-nylc]"))) { if (free) nyLocPick(Number(b.getAttribute("data-nylc")), b.getAttribute("data-v") || ""); return; }
@@ -3227,7 +3281,7 @@
     if ((b = e.target.closest("[data-nydel]"))) { nyDelPal(Number(b.getAttribute("data-nydel"))); return; }
     if ((b = e.target.closest("[data-ny]"))) {
       var k = b.getAttribute("data-ny").split("|"), it = nyFind(k[0], k[1]);
-      if (it) nyOpenItem(k[0], k[1], it);
+      if (it) { nyOpenItem(k[0], k[1], it); if (!nySt(k[0], k[1]).pals.length) nyAskChk(ny.open); }   // 一覧から はじめる 時も 聞く
     }
   });
 
@@ -4621,6 +4675,7 @@
   //  ・1分 たったら 本当に 止める（カメラの 印が 消える・電池を 使わない）。次に 開く 時は 許可を 聞く ことが ある。
   //  ・開き直した カメラが 動かない（iPhone が 止めていた）時は 自動で 新しく 開き直す（1回だけ）。
   var CAM_KEEP_MS = 60000;
+  function camKeep() { return mode === "nyuko" ? 5 * CAM_KEEP_MS : CAM_KEEP_MS; }   // 入庫 = 数えて 置いて いる 間に 切れて また 許可を 聞かれない ように 5分
   var camOpening = false, camPauseUntil = 0, lastCode = "", lastCodeAt = 0, hitTimer = null, camWasOpen = false;
   var camOffTimer = null, camWatchT = null, camRetried = false;
   function camLive() {
@@ -4646,7 +4701,7 @@
       .then(function (r) {
         camOpening = false;
         camStream = r[1];
-        if (camShown()) startCam(); else camOffTimer = setTimeout(dropCam, CAM_KEEP_MS);   // 開く 前に 閉じた
+        if (camShown()) startCam(); else camOffTimer = setTimeout(dropCam, camKeep());   // 開く 前に 閉じた
       })
       .catch(function (e) { camOpening = false; closeCam(); dropCam(); $("scanErr").textContent = "カメラを 使えません: " + (e && e.message ? e.message : e); });
   }
@@ -4707,9 +4762,9 @@
     $("cam").classList.add("hidden"); $("cam").classList.remove("hit");
     $("camBtn").classList.remove("on");
     clearTimeout(camOffTimer);
-    if (camStream) camOffTimer = setTimeout(dropCam, CAM_KEEP_MS);
+    if (camStream) camOffTimer = setTimeout(dropCam, camKeep());
   }
-  $("camClose").addEventListener("click", function () { closeCam(); });
+  $("camClose").addEventListener("click", function () { ny.cam = false; closeCam(); });
   // 日が 変わったら 今日へ（ホーム画面の アプリは 前の 日の まま 残る）。自分で ほかの 日に した 時は その まま（2026-12-02）
   var pkToday = pk.date;
   function dayRoll() {
@@ -4831,7 +4886,7 @@
   // ── 新しい 版が 出ていたら 読み直す（ホーム画面の アプリは 古い 版を しばらく 覚えている）──
   // 開いた 時だけ（カメラを 開いた 後に 読み直すと また 許可を 聞くので）。同じ 版へは 1回だけ（ループ しない）。
   window.addEventListener("online", function () { flushQ(); });   // 電波が 戻った時 — 貯めた ✓ を 送る
-  var VERSION = "2026-12-27b";
+  var VERSION = "2026-12-28a";
   (function () {   // 拡大 しない（2026-12-11c ユーザー「no zoom allowed」）— iPhone は user-scalable を 聞かない ので 2本指 も 止める
     var no = function (e) { e.preventDefault(); };
     ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(function (t) { document.addEventListener(t, no, { passive: false }); });
